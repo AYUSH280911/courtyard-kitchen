@@ -124,7 +124,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 @keyframes twinkle{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1)}}
 
 /* ---------- gallery strip ---------- */
-.court{padding:34px 0 8px}
+.court{padding-top:34px;padding-bottom:8px}
 .court-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:16px}
 .court-head h2{font-size:clamp(24px,3.4vw,34px);font-weight:800}
 .court-head p{margin:6px 0 0;color:var(--ink2);max-width:520px}
@@ -160,7 +160,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .cats .ind{position:absolute;top:2px;height:38px;left:0;border-radius:999px;background:var(--btn);transition:transform .45s var(--ease),width .45s var(--ease);z-index:0}
 
 /* ---------- menu ---------- */
-.menu{padding:10px 0 140px}
+.menu{padding-top:10px;padding-bottom:140px}
 .grp{padding-top:28px}
 .grp>h2{font-size:clamp(28px,4.4vw,44px);font-weight:900;font-stretch:120%;display:flex;align-items:center;gap:12px;color:var(--ink)}
 .grp>h2 svg{width:34px;flex:none;fill:var(--moss)}
@@ -278,7 +278,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .pay{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
 /* ---------- track ---------- */
-.track{padding:24px 0 120px}
+.track{padding-top:24px;padding-bottom:120px}
 .ticket{background:var(--paper);border-radius:26px;box-shadow:var(--shadow);overflow:hidden;max-width:720px;margin:0 auto}
 .ticket-top{background:var(--forest);color:#f3ebdd;padding:24px 22px 64px;position:relative;overflow:hidden}
 .ticket-top h1{font-size:clamp(26px,5vw,38px);font-weight:900}
@@ -307,7 +307,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .demo-hint{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--sage) 20%,var(--paper));font-size:14px}
 
 /* ---------- staff boards ---------- */
-.staff{padding:24px 0 80px}
+.staff{padding-top:24px;padding-bottom:80px}
 .staff-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px;margin-bottom:18px}
 .staff-head h1{font-size:clamp(30px,5vw,46px);font-weight:900}
 .staff-head p{margin:6px 0 0;color:var(--ink2)}
@@ -447,7 +447,7 @@ mark{background:color-mix(in srgb,var(--sun) 28%,transparent);color:inherit;bord
 
 /* ---------- staff login, guest details ---------- */
 .views .logout{position:relative;z-index:1;border:0;background:none;font-weight:700;font-size:13.5px;padding:8px 12px;color:var(--sunk);border-radius:999px}
-.login{padding:40px 0 100px;display:grid;place-items:center}
+.login{padding-top:40px;padding-bottom:100px;display:grid;place-items:center}
 .lcard{width:min(440px,100%);background:var(--paper);border-radius:28px;box-shadow:0 20px 60px rgb(20 42 29/.18);overflow:hidden;animation:cardIn .6s var(--ease) both}
 .ltop{position:relative;background:var(--forest);color:#f3ebdd;padding:30px 24px 26px;overflow:hidden}
 .ltop svg:first-child{position:absolute;right:-50px;top:-30px;width:180px;fill:#2c5a3b;transform:scaleX(-1);animation:swayR 8s ease-in-out infinite}
