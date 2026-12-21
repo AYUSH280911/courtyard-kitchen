@@ -303,6 +303,8 @@ function route() {
   if (t && TABLES.some(x => x.n === +t[1])) { S.table = 'T' + t[1]; S.locked = true; save(); toast('Welcome to table ' + t[1]); h = 'menu'; force = true; }
   if (!['menu', 'track', 'kitchen', 'counter', 'stock', 'owner'].includes(h)) h = 'menu';
   const changed = force || h !== view || !app.firstChild;
+  /* a sheet (cart, dish, sections) left open must not cover the next screen */
+  if (h !== view && !sheet.hidden && !sheet.classList.contains('closing')) closeSheet();
   view = h;
   document.body.classList.toggle("staff", !!ALLOW[h]); renderStaffNav();
   if (changed) { render(); scrollTo({ top: 0, behavior: 'instant' }); }
@@ -415,7 +417,7 @@ function vMenu() {
     <div class="wrap">
       <div class="searchrow"><label class="search">${ICON.search}<span class="sr">Search the menu</span><input id="q" type="search" placeholder="Search ${ITEMS.length} dishes, like paneer or mojito" autocomplete="off"></label></div>
       <div class="pills" role="group" aria-label="Quick filters">${PILLS.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${FP === k}">${l}</button>`).join('')}</div>
-      <div class="cats" id="cats">${GROUPS.map(g => `<button type="button" data-g="m-${slug(g)}">${gIcon(g)}${esc(g)}</button>`).join('')}<span class="ind" aria-hidden="true"></span></div>
+      <div class="catrow"><button type="button" class="allsec" data-allsec aria-label="All sections"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button><div class="cats" id="cats">${GROUPS.map(g => `<button type="button" data-g="m-${slug(g)}">${gIcon(g)}${esc(g)}</button>`).join('')}<span class="ind" aria-hidden="true"></span></div></div>
     </div>
   </div>
 
@@ -953,8 +955,11 @@ after.owner = () => {
     ownerCounted = true;
     $$('[data-count]').forEach(b => {
       const end = +b.dataset.count, m = b.dataset.money, t0 = performance.now();
-      const step = t => { const k = Math.min(1, (t - t0) / 1100), v = end * (1 - (1 - k) ** 3); b.textContent = m ? money(v) : Math.round(v); if (k < 1) requestAnimationFrame(step); };
+      /* a frame's time can be earlier than t0, so clamp at 0 (it showed negative sales in Chrome), and always land on the real figure */
+      const final = m ? money(end) : String(end);
+      const step = t => { const k = Math.max(0, Math.min(1, (t - t0) / 1100)), v = end * (1 - (1 - k) ** 3); b.textContent = m ? money(v) : Math.round(v); if (k < 1 && b.isConnected) requestAnimationFrame(step); };
       requestAnimationFrame(step);
+      setTimeout(() => { if (b.isConnected) b.textContent = final; }, 1250);
     });
   }
   requestAnimationFrame(() => setTimeout(() => $$('.bar .tr i, .spdbar i').forEach(i => i.style.width = i.dataset.w + '%'), 60));
@@ -1023,6 +1028,8 @@ setInterval(() => { const c = $('#kclock'); if (c) c.textContent = timeOf(Date.n
       closeSheet();
     }));
   });
+  /* the same section list from a button at the start of the sticky section strip (used on phones, where a floating button covers dish names) */
+  document.addEventListener('click', e => { if (e.target.closest('[data-allsec]')) fab.click(); });
   const sync2 = () => fab.classList.toggle('show', view === 'menu' && scrollY > innerHeight * .8);
   addEventListener('scroll', sync2, { passive: true }); addEventListener('hashchange', sync2);
 }

@@ -450,7 +450,7 @@ mark{background:color-mix(in srgb,var(--sun) 28%,transparent);color:inherit;bord
 .login{padding-top:40px;padding-bottom:100px;display:grid;place-items:center}
 .lcard{width:min(440px,100%);background:var(--paper);border-radius:28px;box-shadow:0 20px 60px rgb(20 42 29/.18);overflow:hidden;animation:cardIn .6s var(--ease) both}
 .ltop{position:relative;background:var(--forest);color:#f3ebdd;padding:30px 24px 26px;overflow:hidden}
-.ltop svg:first-child{position:absolute;right:-50px;top:-30px;width:180px;fill:#2c5a3b;transform:scaleX(-1);animation:swayR 8s ease-in-out infinite}
+.ltop>svg:first-child{position:absolute;right:-50px;top:-30px;width:180px;fill:#2c5a3b;transform:scaleX(-1);animation:swayR 8s ease-in-out infinite}
 .ltop .lock{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:rgb(243 235 221/.12);margin-bottom:14px;position:relative}
 .ltop .lock svg{width:24px;fill:none;stroke:#f2c46b;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ltop h1{font-size:32px;font-weight:900;position:relative}
@@ -579,7 +579,7 @@ body.big .ocard li i{min-width:32px}
 .views{overflow-x:auto;scrollbar-width:none;max-width:calc(100vw - 96px)}
 .views::-webkit-scrollbar{display:none}
 .views a,.views .logout{flex:none}
-@media(max-width:560px){body.staff .brand span{display:none}.views{max-width:calc(100vw - 72px)}}
+@media(max-width:560px){body.staff:has(#staffnav:not([hidden])) .brand span{display:none}.views{max-width:calc(100vw - 72px)}}
 
 /* ---------- round 9: thumb-size targets, order switcher, bill ---------- */
 .cats button{min-height:44px}
@@ -616,3 +616,18 @@ body.big .ocard li i{min-width:32px}
 .scr{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .scr i{font-style:normal;font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--paper);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.srow{animation:none}}
+/* round 13: fixes from a real-browser look at phone size */
+.sheet-panel{overflow-x:hidden;overflow-y:auto}
+.special .cat h3 small{position:relative;z-index:1;background:var(--paper);padding:2px 10px;border-radius:999px}
+.catrow{display:flex;align-items:center;gap:6px;margin-top:10px}
+.catrow .cats{margin-top:0;flex:1}
+.allsec{display:none;flex:none;width:44px;height:44px;border-radius:50%;border:1px solid color-mix(in srgb,var(--moss) 30%,transparent);background:var(--paper);place-items:center;cursor:pointer;transition:transform .2s}
+.allsec:active{transform:scale(.92)}
+.allsec svg{width:20px;stroke:var(--moss);stroke-width:2.4;stroke-linecap:round;fill:none}
+@media(max-width:600px){.allsec{display:grid}.fab{display:none}}
+/* kitchen and counter boards: on phones stack the columns so cooking and ready tickets are not hidden off to the side */
+@media(max-width:600px){
+  .board,.board[style]{grid-template-columns:1fr!important;overflow:visible;scroll-snap-type:none}
+  .board .col{min-height:0}
+  .board .col>.muted{padding:10px 0;margin:0}
+}
