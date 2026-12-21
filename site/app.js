@@ -133,7 +133,11 @@ addEventListener('storage', e => e.key === KEY && sync());
 
 /* ================= toast ================= */
 let tt;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2400); }
+function toast(t, undo) {
+  const el = $('#toast'); el.textContent = t; el.classList.toggle('act', !!undo);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Undo'; b.addEventListener('click', () => { el.classList.remove('on', 'act'); clearTimeout(tt); undo(); }, { once: true }); el.append(' ', b); }
+  el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on', 'act'), undo ? 4500 : 2400);
+}
 
 /* ================= sheet ================= */
 const sheet = $('#sheet');
@@ -201,7 +205,12 @@ function addToCart(item, variant = '', choice = '', qty = 1, note = '', from) {
 function changeLine(key, d) {
   const l = S.cart.find(x => x.key === key); if (!l) return;
   if (d > 0) { const sk = stockOf(l.id), have = S.cart.filter(x => x.id === l.id).reduce((a, x) => a + x.qty, 0); if (sk.lv === 'out' || (sk.qty != null && have + d > sk.qty)) { toast(sk.lv === 'out' ? l.name + ' is out of stock' : 'Only ' + sk.qty + ' ' + l.name + ' left'); return; } }
-  l.qty += d; if (l.qty <= 0) S.cart = S.cart.filter(x => x !== l);
+  l.qty += d;
+  if (l.qty <= 0) {
+    /* taking the last one out is easy to do by mistake on a phone, so offer Undo for a few seconds */
+    const at = S.cart.indexOf(l); S.cart = S.cart.filter(x => x !== l);
+    toast(l.name + ' removed', () => { if (S.cart.some(x => x.key === l.key)) return; l.qty = 1; S.cart.splice(Math.min(at, S.cart.length), 0, l); save(); renderCartbar(); updateRow(l.id); if (!sheet.hidden && $('#oNote')) { const n = $('#oNote').value; cartSheet(); $('#oNote').value = n; } });
+  }
   save(); renderCartbar(); updateRow(l.id);
 }
 function renderCartbar() {

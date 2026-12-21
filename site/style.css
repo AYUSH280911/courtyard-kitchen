@@ -631,3 +631,7 @@ body.big .ocard li i{min-width:32px}
   .board .col{min-height:0}
   .board .col>.muted{padding:10px 0;margin:0}
 }
+/* round 14: Undo in the toast after taking a dish out of the cart */
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 18px}
+.toast .undo{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--sun);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.toast .undo:active{transform:scale(.95)}
