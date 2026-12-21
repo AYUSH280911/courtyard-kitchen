@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Courtyard Kitchen</title>
+<meta name="claude:search" content="A demo table-ordering website for a garden courtyard restaurant. Guests pick a table, browse a full vegetarian menu by section, add dishes to a cart and place an order, then follow its status live. Separate kitchen, counter and owner screens move orders along and show the day's sales. Cream, forest green and wood tones with palm leaves, arches and string lights, like a QR menu and restaurant management system.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="img/exterior.jpg" fetchpriority="high">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loader" role="status">
+  <span class="sr">Loading Mitahara</span>
+  <div class="ld-pair" aria-hidden="true">
+    <div class="ld-bud">
+      <span class="ld-shadow"></span>
+      <svg viewBox="0 0 120 150">
+        <path class="ld-leaf" d="M60 58C60 46 60 38 60 30" stroke="#4f6d4d" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <path class="ld-leaf" d="M60 40C46 36 40 26 39 16c12 1 20 9 21 22z" fill="#7fa37a"/>
+        <path class="ld-leaf r" d="M60 36c3-12 13-19 26-18-2 13-12 20-26 18z" fill="#4f6d4d"/>
+        <path d="M30 72Q17 102 33 126Q60 146 87 126Q103 102 90 72Z" fill="#c98a5a"/>
+        <path d="M34 90Q60 97 86 90" stroke="#f3ebdd" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round" opacity=".7" fill="none"/>
+        <rect x="35" y="58" width="50" height="16" rx="8" fill="#a8653b"/>
+        <g class="ld-eyes"><circle cx="50" cy="104" r="4.2" fill="#2b1d14"/><circle cx="70" cy="104" r="4.2" fill="#2b1d14"/></g>
+        <circle cx="42" cy="113" r="4" fill="#d9692f" opacity=".3"/><circle cx="78" cy="113" r="4" fill="#d9692f" opacity=".3"/>
+        <path d="M54 114q6 5 12 0" stroke="#2b1d14" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      </svg>
+    </div>
+    <div class="ld-bud">
+      <span class="ld-shadow"></span>
+      <svg viewBox="0 0 120 150">
+        <path class="ld-steam" d="M50 50q-6-8 0-16t0-16" stroke="#9db09a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <path class="ld-steam s2" d="M68 50q-6-8 0-16t0-16" stroke="#9db09a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <path d="M30 66H90L81 130Q60 140 39 130Z" fill="#b9764a"/>
+        <ellipse cx="60" cy="66" rx="30" ry="8" fill="#8a5a35"/>
+        <ellipse cx="60" cy="66" rx="25" ry="5.5" fill="#e2c29a"/>
+        <g class="ld-eyes"><circle cx="50" cy="96" r="4.2" fill="#2b1d14"/><circle cx="70" cy="96" r="4.2" fill="#2b1d14"/></g>
+        <circle cx="43" cy="105" r="4" fill="#d9692f" opacity=".3"/><circle cx="77" cy="105" r="4" fill="#d9692f" opacity=".3"/>
+        <path d="M54 106q6 5 12 0" stroke="#2b1d14" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      </svg>
+    </div>
+  </div>
+  <p class="ld-name">Mitahara<small>The Courtyard Kitchen</small></p>
+  <div class="ld-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+</div>
+
+<header class="topbar" id="topbar">
+  <a class="brand" href="#menu" aria-label="Mitahara, back to the menu">
+    <svg class="brand-mark" viewBox="0 0 64 40" aria-hidden="true"><path d="M8 22h48a24 16 0 0 1-48 0z"/><path class="leaf" d="M32 20c-2-7 0-13 6-17-1 6-2 11-6 17z"/><path class="leaf" d="M32 20c-5-5-6-10-4-15 3 4 4 9 4 15z"/><path d="M14 36h36" stroke-width="3" /></svg>
+    <span><b>Mitahara</b><small>The Courtyard Kitchen</small></span>
+  </a>
+  <nav class="views" id="staffnav" aria-label="Staff screens" hidden></nav>
+</header>
+
+<main id="app"></main>
+
+<div id="cartbar" class="cartbar" hidden>
+  <button id="cartbtn" type="button">
+    <span class="cb-count" id="cbCount">0</span>
+    <span class="cb-text" aria-live="polite"><b id="cbTotal">₹0</b><small id="cbItems">0 items</small></span>
+    <span class="cb-go">View cart
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+  </button>
+</div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-scrim" data-close></div>
+  <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <button class="icon-btn sheet-x" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="sheetBody"></div>
+  </section>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Render Blueprint for the Courtyard Kitchen demo (a plain static site, no server).
+# Put this file at the top of the GitHub repo, next to the site/ folder.
+services:
+  - type: web
+    runtime: static
+    name: courtyard-kitchen-demo
+    buildCommand: echo "No build step, the site is plain HTML, CSS and JS"
+    staticPublishPath: ./site
+    autoDeployTrigger: commit
+    headers:
+      # demo page carries a real restaurant's name, so ask search engines not to list it
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /*
+        name: X-Frame-Options
+        value: sameorigin
+      - path: /img/*
+        name: Cache-Control
+        value: public, max-age=604800
