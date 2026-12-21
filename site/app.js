@@ -233,7 +233,14 @@ function useStock(items, sign) { S.stock = S.stock || {}; items.forEach(l => { c
 /* ================= cart ================= */
 const cartCount = () => S.cart.reduce((a, l) => a + l.qty, 0);
 const cartTotal = () => S.cart.reduce((a, l) => a + l.qty * l.price, 0);
+/* lines are the same only when dish, size, choice and note all match */
+function rekey() {
+  const seen = new Map();
+  S.cart.forEach(l => { l.note = (l.note || '').trim(); l.key = [l.id, l.variant, l.choice, l.note].join('|'); const e = seen.get(l.key); if (e) e.qty = Math.min(20, e.qty + l.qty); else seen.set(l.key, l); });
+  S.cart = [...seen.values()];
+}
 function addToCart(item, variant = '', choice = '', qty = 1, note = '', from) {
+  rekey();
   const sk = stockOf(item.id);
   if (sk.lv === 'out') { toast(item.name + ' is out of stock'); return; }
   if (sk.qty != null) { const have = S.cart.filter(l => l.id === item.id).reduce((a, l) => a + l.qty, 0); if (have + qty > sk.qty) { toast('Only ' + sk.qty + ' ' + item.name + ' left'); qty = sk.qty - have; if (qty <= 0) return; } }
@@ -678,7 +685,10 @@ function customize(it, ev) {
     });
   });
 }
-const lineHTML = l => `<div class="line"><span class="nm">${esc(l.name)}<small>${esc([l.variant, l.choice, l.note].filter(Boolean).join(' · ') || money(l.price) + ' each')}</small></span><span class="lp">${money(l.price * l.qty)}</span>
+let noteKey = null;
+const lineHTML = l => `<div class="line"><span class="nm">${esc(l.name)}<small>${esc([l.variant, l.choice, l.note].filter(Boolean).join(' · ') || money(l.price) + ' each')}</small></span>${noteKey === l.key
+    ? `<span class="lnote"><input data-ln="${esc(l.key)}" maxlength="80" placeholder="Less spicy, no onion…" aria-label="Note for ${esc(l.name)}" value="${esc(l.note)}"><button type="button" class="mini" data-lnok>Done</button></span>`
+    : `<button type="button" class="notebtn" data-lnopen="${esc(l.key)}" aria-label="${l.note ? 'Change' : 'Add'} note for ${esc(l.name)}">${l.note ? 'Change note' : '+ Add note'}</button>`}<span class="lp">${money(l.price * l.qty)}</span>
       <span class="qty"><button type="button" data-l="${esc(l.key)}" data-d="-1" aria-label="One less ${esc(l.name)}">−</button><b>${l.qty}</b><button type="button" data-l="${esc(l.key)}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></span></div>`;
 const placeLabel = () => S.table ? 'Place order · ' + money(cartTotal()) : 'Choose table and place order';
 /* after a quantity change only the lines and totals are redrawn; name, note and payment stay as they are */
@@ -691,6 +701,7 @@ function drawCart() {
 }
 function cartSheet() {
   if (!S.cart.length) { closeSheet(); return; }
+  noteKey = null; rekey(); save();
   const tb = curTable(), pay = S.pay || 'cash';
   const html = `<h2 id="sheetTitle">Your order</h2><p class="sub">${tb ? 'Table ' + tb.n + ' · ' + esc(tb.area) : 'No table chosen yet'}</p>
     <div class="lines">${S.cart.map(lineHTML).join('')}</div>
@@ -708,11 +719,17 @@ function cartSheet() {
     b.addEventListener('input', e => {
       if (e.target.id === 'gName' || e.target.id === 'gPhone') { S.guest = { name: $('#gName').value, phone: $('#gPhone').value }; e.target.removeAttribute('aria-invalid'); $(e.target.id === 'gName' ? '#eName' : '#ePhone').textContent = ''; }
       if (e.target.id === 'oNote') S.cartNote = e.target.value;
+      if (e.target.dataset.ln) { const l = S.cart.find(x => x.key === e.target.dataset.ln); if (l) l.note = e.target.value; }
       if (e.target.name === 'p') S.pay = e.target.value;
       save();
     });
+    const noteDone = () => { noteKey = null; rekey(); save(); drawCart(); };
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.ln) { e.preventDefault(); noteDone(); } });
     b.addEventListener('click', e => {
       if (!sheetOpen()) return; /* a second tap while the sheet slides away must not order twice */
+      const nb = e.target.closest('[data-lnopen]');
+      if (nb) { noteKey = nb.dataset.lnopen; rekey(); drawCart(); $('.lnote input', b)?.focus(); return; }
+      if (e.target.closest('[data-lnok]')) { noteDone(); return; }
       const d = e.target.closest('[data-d]');
       if (d) { changeLine(d.dataset.l, +d.dataset.d); return S.cart.length ? drawCart() : closeSheet(); }
       if (!e.target.closest('#place') || !S.cart.length) return;
@@ -726,6 +743,7 @@ function cartSheet() {
       $('#gName').toggleAttribute('aria-invalid', nm.length < 2); $('#gPhone').toggleAttribute('aria-invalid', !PH.test(ph));
       const bad = $('#sheetBody [aria-invalid]'); if (bad) { bad.focus(); bad.closest('.field').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 300 }); return; }
       S.guest = { name: nm, phone: ph.slice(0, 5) + ' ' + ph.slice(5) };
+      rekey();
       placeOrder($('input[name=p]:checked').value, $('#oNote').value.trim());
     });
   });
@@ -885,6 +903,32 @@ function takeCash(id) {
   if (!dueOf(o)) { toast('Nothing left to pay on ' + id); refresh(); return; }
   setStatus(id, null, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now() }); toast('Cash received for ' + id);
 }
+/* a table's open orders: still being made, or not fully paid */
+const tableOrders = t => S.orders.filter(o => o.table === t && (ACTIVE.includes(o.status) || dueOf(o) > 0));
+function tableState(t) {
+  const l = tableOrders(t); if (!l.length) return ['free', 'Free'];
+  const has = s => l.some(o => o.status === s);
+  return has('PENDING') ? ['wait', 'New order'] : has('READY') ? ['ready', 'Food ready'] : has('APPROVED') || has('PREPARING') ? ['cook', 'Cooking'] : ['pay', 'To pay'];
+}
+function tableBill(t) {
+  const l = tableOrders(t), n = t.slice(1);
+  if (!l.length) return toast('Table ' + n + ' is free');
+  const take = l.filter(o => o.status !== 'PENDING' && dueOf(o) > 0), due = take.reduce((a, o) => a + dueOf(o), 0), wait = l.filter(o => o.status === 'PENDING').length;
+  const total = l.reduce((a, o) => a + orderTotal(o), 0), left = l.reduce((a, o) => a + dueOf(o), 0);
+  openSheet(`<div class="bill"><h2 id="sheetTitle">Table ${n} · Bill</h2><p class="sub">Mitahara · ${esc(TABLES.find(x => x.id === t).area)} · ${l.length} ${l.length === 1 ? 'order' : 'orders'} · ${timeOf(Date.now())}</p>
+    ${l.map(o => `<div class="receipt"><div class="r rh"><b>${o.id} · ${esc(o.name || '')}</b><span class="badge ${dueOf(o) ? 'due' : 'paid'}">${dueOf(o) ? money(dueOf(o)) + ' due' : 'Paid'}</span></div>${o.items.map(i => `<div class="r"><span>${i.qty} × ${esc(i.name)}${i.variant ? ' (' + esc(i.variant) + ')' : ''}</span><span>${money(i.qty * i.price)}</span></div>`).join('')}</div>`).join('')}
+    <div class="sum"><div><span>All orders</span><span>${money(total)}</span></div><div><span>Already paid</span><span>${money(total - left)}</span></div><div class="tot"><span>To pay</span><span>${money(left)}</span></div></div>
+    ${wait ? `<p class="credit">${wait === 1 ? 'One order is' : wait + ' orders are'} still waiting to be confirmed, so ${wait === 1 ? 'it is' : 'they are'} not collected yet.</p>` : ''}
+    <p class="credit">A demo bill, not a tax invoice.</p></div>
+    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${due ? `<button class="btn" type="button" id="tbPaid">Cash received · ${money(due)}</button>` : ''}</div>`,
+  b => b.addEventListener('click', e => {
+    if (!e.target.closest('#tbPaid') || !sheetOpen()) return;
+    sheetDone = () => { pull(); let got = 0; take.forEach(({ id }) => { const o = S.orders.find(x => x.id === id), d = o ? dueOf(o) : 0; if (!d) return; got += d; Object.assign(o, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now() }); }); commit(); toast(got ? money(got) + ' received for table ' + n : 'Nothing left to pay'); };
+    closeSheet();
+  }));
+}
+app.addEventListener('click', e => { const t = e.target.closest('[data-tb]'); if (t) tableBill(t.dataset.tb); });
+document.addEventListener('click', e => { if (e.target.closest('[data-print]')) print(); });
 function billSheet(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
   const tot = o.items.reduce((a, l) => a + l.qty * l.price, 0);
@@ -893,7 +937,7 @@ function billSheet(id) {
     <div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
     <div class="r"><span>Payment</span><span class="badge ${o.paid ? 'paid' : 'due'}">${o.paid ? (o.pay === 'online' ? 'Paid online' : 'Paid in cash') : 'Not paid yet'}</span></div></div>
     <p class="credit">Prices as on the restaurant's menu. A demo bill, not a tax invoice.</p></div>
-    ${o.paid ? '' : `<div class="sheet-foot"><button class="btn" type="button" id="billPaid">Cash received · ${money(tot)}</button></div>`}`,
+    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${dueOf(o) ? `<button class="btn" type="button" id="billPaid">Cash received · ${money(dueOf(o))}</button>` : ''}</div>`,
   b => b.addEventListener('click', e => { if (e.target.closest('#billPaid')) { sheetDone = () => takeCash(id); closeSheet(); } }));
 }
 function editOrder(id) {
@@ -957,7 +1001,9 @@ function vCounter() {
     <div class="board" style="grid-template-columns:repeat(2,minmax(280px,1fr))">
       <div class="col"><h2>New orders to confirm<span>${pend.length}</span></h2>${pend.length ? pend.map(o => ocard(o, `<button class="btn sun" type="button" data-act="approve:${o.id}">Send to kitchen</button><button class="btn ghost" type="button" data-act="edit:${o.id}">Edit</button><button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`, 'new')).join('') : '<p class="muted">No new orders</p>'}</div>
       <div class="col"><h2>Cash to collect<span>${due.length}</span></h2>${back.map(o => ocard(o, `<span class="badge due" style="align-self:center">Give back ${money(backOf(o))}</span><button class="btn" type="button" data-act="giveback:${o.id}">Given back</button>`)).join('')}${due.length ? due.map(o => ocard(o, `<span class="badge due" style="align-self:center">${money(dueOf(o))} due</span><button class="btn" type="button" data-act="paid:${o.id}">Cash received</button><button class="btn ghost" type="button" data-act="bill:${o.id}">Bill</button>${o.status !== 'SERVED' ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>` : ''}`)).join('') : '<p class="muted">Everyone has paid</p>'}</div>
-    </div>${sampleNote()}</section>`;
+    </div>
+    <h2 class="tbh">Tables</h2><p class="credit">Tap a table to see everything it ordered and take one payment.</p>
+    <div class="tbs">${TABLES.map(t => { const [k, l] = tableState(t.id), d = tableOrders(t.id).reduce((a, o) => a + dueOf(o), 0); return `<button type="button" class="tb ${k}" data-tb="${t.id}"><b>${t.n}</b><span>${l}</span><small>${d ? money(d) + ' due' : k === 'free' ? esc(t.area) : 'Paid'}</small></button>`; }).join('')}</div>${sampleNote()}</section>`;
 }
 
 /* ================= stock ================= */
@@ -1081,8 +1127,8 @@ function vOwner() {
     <label class="search" style="margin-bottom:10px">${ICON.search}<span class="sr">Find a dish</span><input id="aq" type="search" placeholder="Find a dish" autocomplete="off"></label>
     <div class="avail">${ALLCATS.map(c => `<div class="mcat"><div class="mhead"><b>${esc(c.name)}</b><small>${esc(c.group)} · ${c.items.length} dishes</small><button type="button" class="mini" data-me="rencat:${c.id}">Edit</button><button type="button" class="mini" data-me="delcat:${c.id}">Delete</button></div>
       ${c.items.map(it => `<div class="mrow" data-n="${esc(it.name.toLowerCase())}"><span>${esc(it.name)} <small style="color:var(--ink2)">· ${it.variants ? it.variants.map(v => money(v.price)).join(' / ') : money(it.price)}</small></span><button type="button" class="mini" data-me="edit:${it.id}">Edit</button><span class="sw"><input type="checkbox" data-av="${it.id}" ${isOut(it.id) ? '' : 'checked'} aria-label="${esc(it.name)} available"><span></span></span></div>`).join('') || '<p class="muted" style="padding:8px">No dishes yet. Add one above.</p>'}</div>`).join('')}</div></div>`;
-  if (otab === 'tables') body = `<div class="panel"><h2>Print one QR code per table</h2><p class="credit" style="margin:-6px 0 12px">Each code opens the menu with that table already chosen. On the live site these point to the restaurant's own web address.</p>
-    <div class="qrs">${TABLES.map(t => `<div class="qr"><div class="qrc" data-q="${t.n}"></div><b>Table ${t.n}</b><small>${esc(t.area)}</small></div>`).join('')}</div></div>`;
+  if (otab === 'tables') body = `<div class="panel qrpanel"><div class="ptop"><h2>Print one QR code per table</h2><button type="button" class="btn" data-print>Print all</button></div><p class="credit" style="margin:0 0 12px">Each code opens the menu with that table already chosen. On the live site these point to the restaurant's own web address.</p>
+    <div class="qrs">${TABLES.map(t => `<div class="qr"><span class="qrt">Mitahara</span><div class="qrc" data-q="${t.n}"></div><b>Table ${t.n}</b><small>${esc(t.area)}</small><span class="qrt">Scan to see the menu and order</span></div>`).join('')}</div></div>`;
   if (otab === 'staff') body = `<div class="panel"><h2>Who can open which screen</h2><p class="credit" style="margin:-6px 0 12px">Each person signs in with their own login. On the live site the owner adds and removes staff here, and the server checks every sign-in.</p>
     <div class="stafflist">${Object.entries(ACCOUNTS).map(([email, [, role, label]]) => `<div class="srow${staffUser && staffUser.email === email ? ' me' : ''}"><span class="sav" aria-hidden="true">${esc(label[0])}</span><div><b>${esc(label)}${staffUser && staffUser.email === email ? ' <em>you</em>' : ''}</b><small>${esc(email)}</small><span class="scr">${Object.keys(ALLOW).filter(v => ALLOW[v].includes(role)).map(v => `<i>${esc(SCREEN[v])}</i>`).join('')}</span></div></div>`).join('')}</div></div>`;
   return `<section class="staff wrap"><div class="staff-head"><div><h1>Owner</h1><p>Today at a glance, what's selling, and control over the menu and tables.</p></div></div><div class="tabs">${tabs}</div>${body}</section>`;

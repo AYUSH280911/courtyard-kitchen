@@ -14,6 +14,8 @@ A one-day demo of a QR table-ordering website for Mitahara : The Courtyard Kitch
 - Order tracking: `/#track`
 - Kitchen: `/#kitchen`, Counter: `/#counter`, Stock: `/#stock`, Owner: `/#owner`
 
+The counter has a table overview: tap a table to see all its orders, take one payment and print the bill. Owner, Table QR codes has a Print all button for the table cards. Owner, Menu editor can add, edit, move and delete categories and dishes, and undo every menu change.
+
 Demo staff logins (for showing the demo only, checked in the browser, not secure):
 
 - owner@mitahara.demo / owner123

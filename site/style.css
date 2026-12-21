@@ -651,3 +651,38 @@ body.big .ocard li i{min-width:32px}
 .strip.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:759px){.stockrow .seg{grid-column:1}.stockrow .cnt{grid-column:2;justify-self:end;font-size:0;gap:0}.stockrow .cnt input{width:62px}.stockrow .seg button{padding:0 12px}}
 @media(max-width:600px){.sun-disc{width:52px;right:16px;bottom:150px}}
+/* round 16: notes on dishes, tables at the counter, printing */
+.notebtn{justify-self:start;align-self:center;border:0;background:none;color:var(--moss);font-weight:700;font-size:13.5px;min-height:40px;padding:0;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--moss) 40%,transparent);text-underline-offset:4px}
+.lnote{grid-column:1/-1;grid-row:3;display:flex;gap:8px;animation:fadeUp .3s var(--ease)}
+.lnote input{flex:1;border:1.5px solid var(--moss);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;min-height:44px}
+.tbh{font-size:22px;font-weight:800;margin-top:24px}
+.tbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:12px}
+.tb{display:grid;gap:1px;text-align:left;border:1.5px solid var(--line);border-top-width:5px;border-radius:16px;background:var(--paper);padding:10px 12px;min-height:92px;transition:transform .25s var(--spring),border-color .3s}
+.tb:active{transform:scale(.96)}
+.tb b{font:900 24px/1.1 var(--disp);font-stretch:115%}
+.tb span{font-weight:700;font-size:13.5px}
+.tb small{color:var(--ink2);font-size:12.5px}
+.tb.free{background:transparent}.tb.free span{color:var(--ink2)}
+.tb.wait{border-color:var(--sun)}.tb.wait span,.tb.pay span{color:var(--sunk)}
+.tb.cook{border-color:#c98a3e}
+.tb.ready{border-color:var(--moss)}.tb.ready span{color:var(--moss)}
+.tb.pay{border-color:var(--wood)}
+.bill .receipt+.receipt{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
+.qrt{display:none}
+@media(hover:hover){.tb:hover{transform:translateY(-2px)}}
+@media print{
+  :root{color-scheme:light!important}
+  *{animation:none!important;transition:none!important}
+  body{background:#fff!important}
+  .topbar,.cartbar,.fab,.livepill,.toast,.confetti,#loader,.foot,.sheet-foot,.sheet-x,.sheet-grip,.sheet-scrim,.tabs,.staff-head,.qrpanel .ptop,.qrpanel>.credit{display:none!important}
+  body:has(#sheet:not([hidden])) #app{display:none}
+  .sheet:not([hidden]){position:static;display:block}
+  .sheet-panel{width:auto;max-width:90mm;max-height:none;overflow:visible;box-shadow:none;border-radius:0;padding:0;background:#fff}
+  .panel{box-shadow:none;padding:0;background:#fff}
+  section.staff{padding:0}
+  .qrs{grid-template-columns:repeat(3,1fr);gap:6mm}
+  .qr{break-inside:avoid;border:1px solid #9db09a;background:#fff}
+  .qrt{display:block;font-size:12px;font-weight:700;margin:2mm 0;color:#1f3b2a}
+}
+@media(min-width:900px){.tbs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:600px){.cartbar[hidden]~.livepill{bottom:calc(20px + env(safe-area-inset-bottom))}}
