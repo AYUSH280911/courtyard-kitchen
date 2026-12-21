@@ -327,7 +327,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .ocard li small{color:var(--ink2)}
 .ocard .note{font-size:13px;background:color-mix(in srgb,var(--sun) 12%,transparent);padding:6px 10px;border-radius:10px;margin:6px 0}
 .ocard .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.ocard .acts .btn{min-height:42px;padding:0 14px;font-size:14px;flex:1}
+.ocard .acts .btn{min-height:42px;padding:0 14px;font-size:14px;flex:1 1 auto;white-space:nowrap}
 .badge{display:inline-flex;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--paper2);color:var(--ink2)}
 .badge.paid{background:color-mix(in srgb,var(--sage) 35%,transparent);color:var(--moss)}
 .badge.due{background:color-mix(in srgb,var(--sun) 16%,transparent);color:var(--sunk)}
@@ -557,7 +557,7 @@ body.big .ocard li i{min-width:32px}
 
 /* ---------- cancel requests and stock ---------- */
 .creq{display:grid;gap:8px;margin:8px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--sun) 14%,var(--paper));border:1.5px solid color-mix(in srgb,var(--sun) 45%,transparent);font-size:14px;font-weight:700;color:var(--sunk)}
-.creq .toolbar .btn{min-height:40px;font-size:14px;padding:0 14px;flex:1}
+.creq .toolbar .btn{min-height:40px;font-size:14px;padding:0 14px;flex:1 1 auto;white-space:nowrap}
 .tag.low{background:color-mix(in srgb,var(--sun) 16%,transparent);color:var(--sunk)}
 .stockrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:12px 2px;border-bottom:1px dashed var(--line)}
 .stockrow .nm{font-weight:700;font-size:15px;line-height:1.3}
