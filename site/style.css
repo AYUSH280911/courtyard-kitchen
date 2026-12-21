@@ -307,7 +307,7 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .demo-hint{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--sage) 20%,var(--paper));font-size:14px}
 
 /* ---------- staff boards ---------- */
-.staff{padding-top:24px;padding-bottom:80px}
+section.staff{padding-top:24px;padding-bottom:80px}
 .staff-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px;margin-bottom:18px}
 .staff-head h1{font-size:clamp(30px,5vw,46px);font-weight:900}
 .staff-head p{margin:6px 0 0;color:var(--ink2)}
@@ -635,3 +635,19 @@ body.big .ocard li i{min-width:32px}
 .toast.act{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 18px}
 .toast .undo{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--sun);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .toast .undo:active{transform:scale(.95)}
+/* round 15 */
+.steps li.now .bub svg{display:none}
+.toast{top:12px}
+.view.still .askrow,.view.still .srow,.view.still .hcol i,.view.still .split-bar i{animation:none}
+.view.still .bar .tr i,.view.still .spdbar i{transition:none}
+.lines.still .line{animation:none}
+.flabel{font-size:14px}
+.sw span{pointer-events:none}
+.ptop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.special .cat h3 small{white-space:nowrap}
+.views .logout svg{display:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:560px){.views .logout{display:grid;place-items:center;min-width:40px;padding:6px 8px}.views .logout svg{display:block}.views .logout span{display:none}}
+@media(max-width:380px){.views a{padding:8px 8px;font-size:12px}}
+.strip.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:759px){.stockrow .seg{grid-column:1}.stockrow .cnt{grid-column:2;justify-self:end;font-size:0;gap:0}.stockrow .cnt input{width:62px}.stockrow .seg button{padding:0 12px}}
+@media(max-width:600px){.sun-disc{width:52px;right:16px;bottom:150px}}
