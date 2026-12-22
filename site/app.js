@@ -516,14 +516,14 @@ function refresh() {
   const act = app.contains(document.activeElement) ? document.activeElement : null, focus = act && sel(act);
   let caret = null; try { caret = act && act.selectionStart; } catch {}
   /* a button waiting for its second tap keeps waiting, unless what it would do has changed */
-  const arms = $$('[data-armed]', app).map(e => [sel(e), e.dataset.armed]).filter(a => a[0]);
+  const arms = $$('[data-armed]', app).map(e => [sel(e), e.dataset.armed, e.until]).filter(a => a[0] && a[2] > Date.now());
   const inner = ['.olist', '.avail', '.pills', '.stockbar', '.hours'].map(q => { const e = $(q, app); return e && [q, e.scrollTop, e.scrollLeft]; }).filter(Boolean);
   const before = {}; $$('.ocard[data-o]').forEach(c => before[c.dataset.o] = c.getBoundingClientRect());
   const go = () => {
     app.innerHTML = '<div class="view still">' + ({ menu: vMenu, track: vTrack, kitchen: vKitchen, counter: vCounter, stock: vStock, owner: vOwner }[view])() + '</div>';
     after[view] && after[view]();
     typed.forEach(([q, v]) => { const e = $(q, app); if (e && e.value !== v) { e.value = v; if (e.id === 'aq' || e.id === 'ndPrice2') e.dispatchEvent(new Event('input')); } });
-    arms.forEach(([q, t]) => { const e = $(q, app); if (e && e.textContent === t) armed(e); });
+    arms.forEach(([q, t, until]) => { const e = $(q, app); if (e && e.textContent === t) armed(e, until); });
     /* the chosen category may just have been deleted */
     $$('select', app).forEach(e => { if (e.selectedIndex < 0) e.selectedIndex = 0; });
     inner.forEach(([q, t, l]) => { const e = $(q, app); if (e) { e.scrollTop = t; e.scrollLeft = l; } });
@@ -1068,11 +1068,12 @@ function rejectSheet(id) {
     closeSheet();
   }));
 }
-function armed(b) {
+/* until: a redrawn button keeps its first deadline, so it can never stay armed */
+function armed(b, until = Date.now() + 3500) {
   if (b.dataset.armed) { b.disarm(); return true; }
-  const t = b.textContent, al = b.getAttribute('aria-label'); b.removeAttribute('aria-label'); b.dataset.armed = t; b.textContent = 'Tap again to confirm'; b.classList.add('arm');
+  const t = b.textContent, al = b.getAttribute('aria-label'); b.removeAttribute('aria-label'); b.dataset.armed = t; b.until = until; b.textContent = 'Tap again to confirm'; b.classList.add('arm');
   b.disarm = () => { if (!b.dataset.armed) return; delete b.dataset.armed; b.textContent = t; if (al) b.setAttribute('aria-label', al); b.classList.remove('arm'); };
-  setTimeout(b.disarm, 3500);
+  setTimeout(b.disarm, until - Date.now());
   return false;
 }
 /* a paid table no longer needs its bill */
