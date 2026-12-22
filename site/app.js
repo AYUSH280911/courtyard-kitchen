@@ -107,7 +107,7 @@ const TABLES = window.CK_TABLES.map(([id, area]) => ({ id, n: +id.slice(1), area
 /* ================= store (one browser, shared across tabs) ================= */
 const KEY = 'ck-courtyard-demo-v2';
 let S;
-const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'guest', 'cartNote', 'epoch'];
+const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'guest', 'cartNote', 'epoch', 'cid'];
 /* saved data can be cut short or damaged; keep what is usable, so the site always opens */
 const load = () => { try {
   const f = JSON.parse(localStorage.getItem(KEY)); if (!f || !Array.isArray(f.orders)) return null;
@@ -126,8 +126,29 @@ let guestSig = '';
 function save() {
   const shared = { ...S }, g = {}; GUEST.forEach(k => { if (S[k] !== undefined) g[k] = S[k]; delete shared[k]; }); delete shared.locked;
   try { localStorage.setItem(KEY, JSON.stringify(shared)) } catch {}
-  const sig = JSON.stringify(g); if (sig === guestSig) return; guestSig = sig;
-  for (const st of ['sessionStorage', 'localStorage']) try { window[st].setItem(GKEY, sig) } catch {}
+  keepGuest(g);
+}
+const guestNow = () => { const g = {}; GUEST.forEach(k => { if (S[k] !== undefined) g[k] = S[k]; }); return g; };
+function keepGuest(g, again) {
+  const sig = JSON.stringify(g); if (sig === guestSig && !again) return; guestSig = sig;
+  try { sessionStorage.setItem(GKEY, sig) } catch {}
+  /* another tab on this phone may have ordered too, so its orders are never dropped from the phone's memory */
+  try { const w = JSON.parse(localStorage.getItem(GKEY)); if (w && w.epoch === g.epoch && Array.isArray(w.mine)) { g.mine = [...new Set([...w.mine, ...(g.mine || [])])]; g.last = g.last || w.last; } } catch {}
+  try { localStorage.setItem(GKEY, JSON.stringify(g)) } catch {}
+}
+/* the table's QR scanned twice opens two tabs with the same cart: once one of them orders, the other follows that order.
+   It writes only this phone's own data: the shared orders can still be an older copy here, and saving them would lose the new order */
+function follow() {
+  let w; try { w = JSON.parse(localStorage.getItem(GKEY)); } catch {}
+  if (!S.table || !w || w.epoch !== S.epoch || !Array.isArray(w.mine)) return false;
+  const got = S.orders.filter(o => w.mine.includes(o.id) && !S.mine.includes(o.id) && o.table === S.table); if (!got.length) return false;
+  got.forEach(o => {
+    S.mine.push(o.id); if (!S.last) S.last = o.id;
+    if (!S.cid || o.cid !== S.cid) return;
+    o.items.forEach(i => { const l = S.cart.find(x => x.id === i.id && x.variant === i.variant && x.choice === i.choice && (x.note || '').trim() === (i.note || '')); if (l) l.qty -= i.qty; });
+    S.cart = S.cart.filter(l => l.qty > 0); S.cid = undefined;
+  });
+  keepGuest(guestNow()); return true;
 }
 function seed() {
   const now = Date.now(), m = 60000;
@@ -168,13 +189,15 @@ save();
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel(KEY) : null;
 function pull() { const f = load(); if (!f) return; for (const k of ['orders', 'seq', 'out', 'edits', 'stock', 'asks', 'resetAt']) S[k] = f[k]; }
 function commit(msg) { save(); bc?.postMessage(msg || 'sync'); renderCartbar(); refresh(); }
-function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUEST.map(k => [k, S[k]]));
+function sync() { const n = load(); if (n) { const cartWas = cartTotal(), keep = Object.fromEntries(GUEST.map(k => [k, S[k]]));
   const before = new Set(S.orders.flatMap(o => [o.id + o.status, o.cancelReq ? o.id + 'REQ' + o.cancelReq.at : '', o.cancelReq && o.cancelReq.status === 'declined' ? o.id + 'DEC' : '', o.paid ? o.id + 'PAID' : '']));
   const asksWere = S.asks || [], askedBefore = new Set(asksWere.map(a => a.id));
-  S = Object.assign(n, keep); checkEpoch();
+  S = Object.assign(n, keep); checkEpoch(); follow();
   if (view === 'counter' && canSee('counter')) (S.asks || []).filter(a => !askedBefore.has(a.id)).forEach(a => { chime(); toast('Table ' + a.table.slice(1) + ': ' + a.what.toLowerCase()); });
   const sig = JSON.stringify(S.edits || {}), menuChanged = sig !== menuSig;
-  if (menuChanged) { menuSig = sig; buildMenu(S.edits || {}); fixCart(); renderCartbar(); }
+  if (menuChanged) { menuSig = sig; buildMenu(S.edits || {}); fixCart(); }
+  renderCartbar();
+  if (sheetOpen() && $('#place')) { if (!S.cart.length) closeSheet(); else if (cartTotal() !== cartWas || menuChanged) { drawCart(); if (cartTotal() !== cartWas) toast('A price changed. Please check your total.'); } }
   const fresh = S.orders.filter(o => !before.has(o.id + o.status));
   if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => o.status === 'APPROVED').forEach(o => { chime(); toast('New ticket for table ' + o.table.slice(1)); });
   if (view === 'counter' && canSee('counter')) fresh.filter(o => o.status === 'PENDING').forEach(o => { chime(); toast('New order from table ' + o.table.slice(1)); });
@@ -184,13 +207,23 @@ function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUE
   if (mine && mine.cancelReq && mine.cancelReq.status === 'declined' && !before.has(mine.id + 'DEC') && (view === 'menu' || view === 'track')) toast('The restaurant could not cancel your order');
   if (S.orders.some(o => (S.mine || []).includes(o.id) && o.paid && !CLOSED.includes(o.status) && !before.has(o.id + 'PAID')) && (view === 'menu' || view === 'track')) toast('Payment received. Thank you!');
   /* staff tapped Done on something this table asked for */
-  else if (view === 'menu' || view === 'track') { const t = (mine && mine.table) || S.table, gone = asksWere.filter(a => a.table === t && !(S.asks || []).some(b => b.id === a.id)); if (gone.length) toast(gone.some(a => a.what === BILL) ? 'Your bill is coming to the table' : 'The staff are on it'); }
-  const mineNow = fresh.find(o => o.id === S.last);
+  else if (view === 'menu' || view === 'track') { const t = askTable(mine), gone = asksWere.filter(a => a.table === t && !(S.asks || []).some(b => b.id === a.id)); if (gone.length) toast(gone.some(a => a.what === BILL) ? 'Your bill is coming to the table' : 'The staff are on it'); }
+  const lost = fresh.find(o => S.mine.includes(o.id) && CLOSED.includes(o.status));
+  if (lost && (view === 'menu' || view === 'track')) toast('Order ' + lost.id + (lost.status === 'REJECTED' ? ' was not accepted' : ' was cancelled') + (view === 'menu' ? '. See Track order.' : ''));
+  const mineNow = fresh.find(o => o.id === S.last && !CLOSED.includes(o.status));
   if (mineNow && (view === 'menu' || view === 'track')) { const f = FLOW.find(x => x[0] === mineNow.status); toast(f ? 'Your order: ' + f[1].toLowerCase() : 'Your order was updated'); try { navigator.vibrate && navigator.vibrate([10, 40, 10]); } catch {} if (mineNow.status === 'SERVED') setTimeout(confetti, 300); }
   if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => o.status === 'CANCELLED').forEach(o => toast('Table ' + o.table.slice(1) + ' order was cancelled'));
-  if (menuChanged && view === 'menu') { const y = scrollY; render(() => scrollTo(0, y)); livePill(); } else refresh(); } }
+  if (menuChanged && view === 'menu') { const y = scrollY, q = $('#q'), typed = q && q.value, at = q && q === document.activeElement ? q.selectionStart : null;
+    /* redrawn at once, so someone typing in the search keeps the word and the cursor */
+    render(() => { const n = $('#q'); if (n && typed != null) { n.value = typed; if (at !== null) { n.focus({ preventScroll: true }); n.setSelectionRange(at, at); } } scrollTo(0, y); }, true); livePill(); } else refresh(); } }
 bc && (bc.onmessage = sync);
-addEventListener('storage', e => e.key === KEY && sync());
+addEventListener('storage', e => {
+  if (e.key === KEY) return sync();
+  if (e.key !== GKEY) return;
+  if (follow()) { renderCartbar(); if (sheetOpen() && $('#place')) { if (S.cart.length) drawCart(); else closeSheet(); } refresh(); }
+  /* two tabs that saved at the same moment: put back any order the other one missed */
+  try { const w = JSON.parse(e.newValue); if (w && w.epoch === S.epoch && Array.isArray(w.mine) && S.mine.some(id => !w.mine.includes(id))) keepGuest(guestNow(), true); } catch {}
+});
 
 /* ================= toast ================= */
 let tt;
@@ -258,12 +291,16 @@ function setStock(id, patch) {
   const st = { ...(S.stock[id] || {}), ...patch };
   if (st.qty === '' || st.qty == null || Number.isNaN(st.qty)) delete st.qty;
   if (st.level === 'out') S.out[id] = true; else delete S.out[id];
-  if (st.qty != null && st.qty > 0 && st.level === 'out') { st.level = 'in'; delete S.out[id]; }
   S.stock[id] = st; save(); bc?.postMessage('sync');
 }
 
 /* counts go down when guests order, and back up when an order is cancelled before cooking */
-function useStock(items, sign) { S.stock = S.stock || {}; items.forEach(l => { const st = S.stock[l.id]; if (st && st.qty != null) st.qty = Math.max(0, st.qty - sign * l.qty); }); }
+/* each line remembers how many came off the count (took), so only those go back */
+function useStock(items, sign) { S.stock = S.stock || {}; items.forEach(l => {
+  const st = S.stock[l.id], has = st && st.qty != null;
+  if (sign > 0) { delete l.took; if (has) { l.took = Math.min(st.qty, l.qty); st.qty -= l.took; } }
+  else { if (has) st.qty += l.took || 0; delete l.took; }
+}); }
 
 /* ================= cart ================= */
 const cartCount = () => S.cart.reduce((a, l) => a + l.qty, 0);
@@ -275,7 +312,10 @@ function rekey() {
   S.cart = [...seen.values()];
 }
 function addToCart(item, variant = '', choice = '', qty = 1, note = '', from) {
-  rekey();
+  /* the owner may have changed the dish while its sheet was open */
+  const cur = BY_ID[item.id]; if (!cur) { toast(item.name + ' is no longer on the menu'); return false; } item = cur;
+  if (variant && item.variants && !item.variants.some(v => v.label === variant)) { toast('The sizes of ' + item.name + ' have changed. Please choose again.'); return false; }
+  rekey(); if (!S.cart.length || !S.cid) S.cid = uid('c');
   const sk = stockOf(item.id);
   if (sk.lv === 'out') { toast(item.name + ' is out of stock'); return false; }
   let all = true;
@@ -425,14 +465,14 @@ function movePill() {
 addEventListener('hashchange', route);
 addEventListener('resize', () => { movePill(); moveInd(); });
 
-function render(then) {
+function render(then, now) {
   const go = () => {
     if (!canSee(view)) { app.innerHTML = '<div class="view">' + vLogin(view) + '</div>'; setTimeout(() => $('#lEmail')?.focus({ preventScroll: true }), 80); then && then(); keepAwake(); return; }
     app.innerHTML = '<div class="view">' + ({ menu: vMenu, track: vTrack, kitchen: vKitchen, counter: vCounter, stock: vStock, owner: vOwner }[view])() + '</div>';
     after[view] && after[view]();
     then && then(); keepAwake();
   };
-  if (!document.startViewTransition || reduced) return go();
+  if (!document.startViewTransition || reduced || now) return go();
   const vt = document.startViewTransition(go);
   /* a quick second change skips the first animation; that is fine, not an error */
   vt.ready.catch(() => {}); vt.finished.catch(() => {});
@@ -446,12 +486,14 @@ function refresh() {
   const typed = $$('input, select', app).filter(e => e.type !== 'checkbox' && (e.id || e === document.activeElement) && sel(e)).map(e => [sel(e), e.value]);
   const act = app.contains(document.activeElement) ? document.activeElement : null, focus = act && sel(act);
   let caret = null; try { caret = act && act.selectionStart; } catch {}
-  const inner = ['.olist', '.avail', '.pills', '.stockbar'].map(q => { const e = $(q, app); return e && [q, e.scrollTop, e.scrollLeft]; }).filter(Boolean);
+  const inner = ['.olist', '.avail', '.pills', '.stockbar', '.hours'].map(q => { const e = $(q, app); return e && [q, e.scrollTop, e.scrollLeft]; }).filter(Boolean);
   const before = {}; $$('.ocard[data-o]').forEach(c => before[c.dataset.o] = c.getBoundingClientRect());
   const go = () => {
     app.innerHTML = '<div class="view still">' + ({ menu: vMenu, track: vTrack, kitchen: vKitchen, counter: vCounter, stock: vStock, owner: vOwner }[view])() + '</div>';
     after[view] && after[view]();
     typed.forEach(([q, v]) => { const e = $(q, app); if (e && e.value !== v) { e.value = v; if (e.id === 'aq' || e.id === 'ndPrice2') e.dispatchEvent(new Event('input')); } });
+    /* the chosen category may just have been deleted */
+    $$('select', app).forEach(e => { if (e.selectedIndex < 0) e.selectedIndex = 0; });
     inner.forEach(([q, t, l]) => { const e = $(q, app); if (e) { e.scrollTop = t; e.scrollLeft = l; } });
     if (focus) { const e = $(focus, app); if (e) { e.focus({ preventScroll: true }); try { if (caret != null) e.setSelectionRange(caret, caret); } catch {} } }
     scrollTo(0, y);
@@ -587,7 +629,7 @@ after.menu = () => {
   // scroll spy
   const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !jumping) setCat(e.target.id); }), { rootMargin: '-45% 0px -50% 0px' });
   $$('.grp').forEach(g => spy.observe(g));
-  setCat('m-' + slug(GROUPS[0]));
+  curCat = ''; setCat('m-' + slug(GROUPS[0]));
   // search and quick filters
   $('#q').addEventListener('input', e => { FQ = e.target.value.trim().toLowerCase(); applyFilter(); });
   $$('[data-f]').forEach(b => b.addEventListener('click', () => { FP = b.dataset.f; $$('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); applyFilter(); }));
@@ -615,10 +657,10 @@ function near(a, b) { /* at most one letter different, added or missing */
   return d + (a.length - i) + (b.length - j) <= 1;
 }
 const wordHit = (q, w) => w === q || (q.length >= 5 && (w.startsWith(q) || near(q, w)));
-let LOOSE = false, QW = [];
+let LOOSE = false, QW = [], BYGROUP = false;
 function matchRow(id) {
   const it = BY_ID[id];
-  const okQ = !FQ || it.name.toLowerCase().includes(FQ) || it.cat.toLowerCase().includes(FQ) || (LOOSE && QW.length > 0 && QW.every(q => loose(id).some(w => wordHit(q, w))));
+  const okQ = !FQ || it.name.toLowerCase().includes(FQ) || it.cat.toLowerCase().includes(FQ) || (BYGROUP && it.group.toLowerCase().includes(FQ)) || (LOOSE && QW.length > 0 && QW.every(q => loose(id).some(w => wordHit(q, w))));
   const okP = FP === 'all' || (FP === 'special' && it.group === 'Mitahara specials') || (FP === 'loved' && it.tag === 'loved') || (FP === 'u150' && it.price < 150) || (FP === 'sweet' && (it.tag === 'sweet' || it.catId === 'dessert'));
   return okQ && okP;
 }
@@ -632,6 +674,8 @@ function applyFilter() {
   let hits = 0;
   /* also match other spellings by whole word (panir, biriyani, chilli or chilly) */
   QW = words(FQ); LOOSE = FQ.length >= 3;
+  /* a section's own name (drinks, main course) counts only when no dish or category has it, so rice does not list every bread */
+  BYGROUP = LOOSE && !ITEMS.some(i => i.name.toLowerCase().includes(FQ) || i.cat.toLowerCase().includes(FQ));
   $$('.row').forEach(r => { const ok = matchRow(r.dataset.id); r.hidden = !ok; hits += ok; markName(r); });
   $$('.cat').forEach(c => c.hidden = !$$('.row', c).some(r => !r.hidden));
   $$('.grp').forEach(g => g.hidden = !$$('.cat', g).some(c => !c.hidden));
@@ -717,7 +761,8 @@ function customize(it, ev) {
       if (e.target.closest('#cAdd')) {
         const v = hasV ? $('input[name=v]:checked', b).value : '', c = it.choices ? $('input[name=c]:checked', b).value : '';
         const note = $('#cNote', b).value.trim();
-        sheetDone = () => { if (addToCart(it, v, c, qty, note, ev)) toast(it.name + ' added'); };
+        const unit = price() / qty;
+        sheetDone = () => { if (!addToCart(it, v, c, qty, note, ev)) return; const n = BY_ID[it.id], u = hasV ? n.variants.find(x => x.label === v).price : n.price; toast(n.name + ' added' + (u !== unit ? '. The price is now ' + money(u) + '.' : '')); };
         closeSheet();
       }
     });
@@ -731,10 +776,11 @@ const lineHTML = l => `<div class="line"><span class="nm">${esc(l.name)}<small>$
 const placeLabel = () => S.table ? 'Place order · ' + money(cartTotal()) : 'Choose table and place order';
 /* after a quantity change only the lines and totals are redrawn; name, note and payment stay as they are */
 function drawCart() {
-  const box = $('#sheetBody .lines'), f = document.activeElement?.dataset?.l, d = document.activeElement?.dataset?.d;
+  const box = $('#sheetBody .lines'), f = document.activeElement?.dataset?.l, d = document.activeElement?.dataset?.d, ln = document.activeElement?.dataset?.ln, at = ln != null ? document.activeElement.selectionStart : 0;
   box.classList.add('still'); box.innerHTML = S.cart.map(lineHTML).join('');
   $('#sumN').textContent = 'Items (' + cartCount() + ')'; $('#sumA').textContent = $('#sumT').textContent = money(cartTotal());
   $('#place').textContent = placeLabel(); $('#stockErr').textContent = '';
+  if (ln != null) { const n = $('[data-ln]', box); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(at, at); } }
   if (f) $$('[data-l]', box).find(b => b.dataset.l === f && b.dataset.d === d)?.focus({ preventScroll: true });
 }
 function cartSheet() {
@@ -787,8 +833,8 @@ function placeOrder(note) {
   pull();
   const id = 'MT-' + (++S.seq);
   const t = TABLES.find(x => x.id === S.table);
-  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'PENDING', pay: '', paid: false, note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })) });
-  useStock(S.cart, 1);
+  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'PENDING', pay: '', paid: false, note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })), cid: S.cid });
+  useStock(S.orders[S.orders.length - 1].items, 1); S.cid = undefined;
   S.mine.push(id); S.last = id; S.cart = []; S.cartNote = '';
   sheetDone = () => { location.hash = 'track'; toast('Order ' + id + ' placed'); setTimeout(confetti, 250); };
   commit('order'); closeSheet();
@@ -840,9 +886,9 @@ function vTrack() {
       ${o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status) && ACTIVE.includes(o.status) ? `<div class="creq" role="status">${o.cancelReq.status === 'open' ? 'You asked to cancel. The restaurant will reply here.' : o.cancelReq.status === 'declined' ? 'The restaurant could not cancel this order because your food is already being made.' : ''}</div>` : ''}
       <div class="receipt">${o.items.map(l => `<div class="r"><span>${l.qty} × ${esc(l.name)}${l.variant || l.choice || l.note ? ` <small style="color:var(--ink2)">(${esc([l.variant, l.choice, l.note].filter(Boolean).join(', '))})</small>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
         ${o.note ? `<div class="r rnote"><span>Note: ${esc(o.note)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
-        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more to pay' : o.paid ? paidHow(o) : rej ? 'Nothing to pay' : o.status === 'SERVED' ? 'To pay' : 'Pay after eating'}</span></div></div>${rej ? '' : splitHTML(tot)}
+        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more to pay' : o.paid ? paidHow(o) : rej ? 'Nothing to pay' : o.status === 'SERVED' ? 'To pay' : 'Pay after eating'}</span></div></div>${rej ? '' : splitHTML(o.status === 'SERVED' && dueOf(o) ? dueHere(o) : tot)}
       <div class="toolbar" style="margin-top:16px"><a class="btn" href="#menu">Order more</a><button class="btn ghost" type="button" id="again">Add the same again</button>${['PENDING', 'APPROVED'].includes(o.status) ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel order</button>` : ['PREPARING', 'READY'].includes(o.status) && !(o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status)) ? `<button class="btn ghost" type="button" data-act="askcancel:${o.id}">Ask to cancel</button>` : ''}${!rej && o.status !== 'SERVED' ? '<button class="btn ghost" type="button" id="autoplay">Play (demo)</button>' : ''}</div>
-      <div class="asks">${ASKS.map(([w, l, i]) => { const on = (S.asks || []).some(a => a.table === o.table && a.what === w); return `<button type="button" class="ask${on ? ' sent' : ''}" data-ask="${w}">${ICON[on ? 'check' : i]}<span>${l}${on ? '<small>Asked</small>' : ''}</span></button>`; }).join('')}</div>
+      <div class="asks">${ASKS.map(([w, l, i]) => { const on = (S.asks || []).some(a => a.table === askTable(o) && a.what === w); return `<button type="button" class="ask${on ? ' sent' : ''}" data-ask="${w}">${ICON[on ? 'check' : i]}<span>${l}${on ? '<small>Asked</small>' : ''}</span></button>`; }).join('')}</div>
       <p class="demo-hint">This updates live as the counter and kitchen move your order along. In this demo, press Play to see it run.</p>
     </div></div></section>`;
 }
@@ -859,9 +905,12 @@ function splitHTML(tot) {
 }
 const ASKS = [['Call staff to the table', 'Call waiter', 'bell'], ['Bring a water bottle', 'Water bottle', 'drop'], ['Clean the table', 'Clean table', 'table'], ['Bring plates and spoons', 'Plates, spoons', 'spoon'], ['Bring tissues', 'Tissues', 'tissue'], ['Pack the leftovers', 'Pack leftovers', 'pack']];
 /* once the food is served the guest can ask for the bill; the counter gets the message and takes the money */
+const dueHere = o => S.orders.filter(x => S.mine.includes(x.id) && x.table === o.table && x.status !== 'PENDING').reduce((a, x) => a + dueOf(x), 0);
+/* requests go to the table of an open order; after that, to the table the guest scanned last */
+const askTable = o => o && (ACTIVE.includes(o.status) || dueOf(o) > 0) ? o.table : S.table || (o && o.table);
 function billHTML(o) {
   if (o.status !== 'SERVED' || !dueOf(o)) return '';
-  const due = S.orders.filter(x => S.mine.includes(x.id) && x.table === o.table && x.status !== 'PENDING').reduce((a, x) => a + dueOf(x), 0);
+  const due = dueHere(o);
   return wantsBill(o.table) ? `<div class="billcard sent" role="status"><div class="bt"><span>Your bill is on its way</span><b>${money(due)}</b></div><p>Pay cash at the counter, or scan the QR the waiter brings to your table.</p><button class="btn ghost" type="button" data-unask>Not yet, still eating</button></div>`
     : `<div class="billcard"><div class="bt"><span>Finished eating?</span><b>${money(due)}</b></div><button class="btn sun" type="button" data-ask="${BILL}">Ask for the bill</button><p>We tell the counter. Then pay cash there, or scan the QR the waiter brings.</p></div>`;
 }
@@ -889,13 +938,14 @@ after.track = () => {
     o.items.forEach(l => { const it = BY_ID[l.id]; if (!it || isOut(it.id)) return; addToCart(it, l.variant, l.choice, l.qty, l.note); });
     n = cartCount() - had;
     toast(n ? n + (n === 1 ? ' item' : ' items') + ' added to your cart' + (n < want ? '. The rest is sold out or at its limit.' : '') : 'Those dishes are sold out right now');
+    if (n) e.currentTarget.disabled = true; /* a second tap would add everything twice */
     if (n) setTimeout(() => { location.hash = 'menu'; setTimeout(cartSheet, 500); }, 400);
   });
   $('#autoplay')?.addEventListener('click', () => {
-    clearInterval(auto);
+    clearInterval(auto); const id = S.last;
     toast('Playing the kitchen side');
     auto = setInterval(() => {
-      const o = S.orders.find(x => x.id === S.last); if (!o) return clearInterval(auto);
+      const o = S.orders.find(x => x.id === id); if (!o) return clearInterval(auto);
       const r = rank(o.status); if (r < 0 || r >= FLOW.length - 1) return clearInterval(auto);
       const nx = FLOW[r + 1][0];
       setStatus(o.id, nx);
@@ -1042,8 +1092,8 @@ function editOrder(id) {
   openSheet(draw(), b => b.addEventListener('click', e => {
     const d = e.target.closest('[data-el]');
     if (d) { const l = lines[+d.dataset.el];
-      if (+d.dataset.d > 0) { const sk = stockOf(l.id), was = o.items.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0), now = lines.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0); if (sk.qty != null && now + 1 > sk.qty + was) { toast('No more ' + l.name + ' in stock'); return; } }
-      l.qty = Math.min(20, l.qty + +d.dataset.d); if (l.qty <= 0) lines.splice(+d.dataset.el, 1); b.innerHTML = draw(); return; }
+      if (+d.dataset.d > 0) { const sk = stockOf(l.id), was = o.items.filter(x => x.id === l.id).reduce((n, x) => n + (x.took || 0), 0), now = lines.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0); if (sk.qty != null && now + 1 > sk.qty + was) { toast('No more ' + l.name + ' in stock'); return; } }
+      l.qty = Math.min(20, l.qty + +d.dataset.d); if (l.qty <= 0) lines.splice(+d.dataset.el, 1); const { el, d: dir } = d.dataset; b.innerHTML = draw(); ($(`[data-el="${el}"][data-d="${dir}"]`, b) || $('#eoSave')).focus({ preventScroll: true }); return; }
     if (e.target.closest('#eoSave')) {
       if (!lines.length) { sheetDone = () => { if (setStatus(id, 'CANCELLED', { cancelledBy: 'counter' }, ['PENDING'])) toast(id + ' cancelled'); }; return closeSheet(); }
       sheetDone = () => {
@@ -1291,7 +1341,7 @@ after.owner = () => {
   });
   if ($('#oq')) { filterOrders(); $('#oq').addEventListener('input', e => { OQ = e.target.value.trim().toLowerCase(); filterOrders(); }); }
   $('#menuBack')?.addEventListener('click', e => { if (armed(e.currentTarget)) editMenu(E => { Object.keys(E).forEach(k => delete E[k]); }, 'The original menu is back'); });
-  $('#resetDemo')?.addEventListener('click', e => { if (!armed(e.currentTarget)) return; S = seed(); S.resetAt = S.epoch = Date.now(); buildMenu({}); menuSig = '{}'; commit(); toast('Demo data reset'); });
+  $('#resetDemo')?.addEventListener('click', e => { if (!armed(e.currentTarget)) return; buildMenu({}); S = seed(); S.resetAt = S.epoch = Date.now(); menuSig = '{}'; commit(); toast('Demo data reset'); });
   $('#aq')?.addEventListener('input', e => { const q = e.target.value.toLowerCase(); $$('.avail .mrow').forEach(l => l.hidden = !l.dataset.n.includes(q)); $$('.avail .mcat').forEach(c => c.hidden = !!q && !$$('.mrow', c).some(r => !r.hidden)); });
   { const p2 = $('#ndPrice2'), show = () => { $('#ndSizes').hidden = !p2.value && !$('#ndL1').value && !$('#ndL2').value; }; if (p2) { p2.addEventListener('input', show); show(); } }
   $$('[data-av]').forEach(c => c.addEventListener('change', () => { pull(); setStock(c.dataset.av, c.checked ? { level: 'in', qty: (S.stock?.[c.dataset.av]?.qty === 0 ? undefined : S.stock?.[c.dataset.av]?.qty) } : { level: 'out' }); toast(BY_ID[c.dataset.av].name + (c.checked ? ' is back on' : ' marked sold out')); }));
@@ -1320,10 +1370,10 @@ function hourChart(list, tot) {
   const by = {}, hour = t => new Date(t).setMinutes(0, 0, 0);
   list.forEach(o => { const h = hour(o.created); by[h] = (by[h] || 0) + tot(o); });
   const hrs = Object.keys(by).map(Number); if (!hrs.length) return '<p class="muted">No orders yet</p>';
-  const hi = Math.max(...hrs), lo = Math.max(Math.min(...hrs), hi - 11 * 3600000), cols = [];
+  const hi = Math.max(...hrs), lo = Math.max(Math.min(...hrs), hi - 23 * 3600000), cols = [];
   for (let h = lo; h <= hi; h += 3600000) cols.push(h);
   const max = Math.max(...cols.map(h => by[h] || 0));
-  return `<div class="hours">${cols.map(h => { const n = new Date(h).getHours(); return `<div class="hcol" title="${money(by[h] || 0)}"><span class="hv">${by[h] ? money(by[h]) : ''}</span><i style="--h:${Math.round((by[h] || 0) / max * 100)}%"></i><small>${(n % 12 || 12) + (n < 12 ? ' am' : ' pm')}</small></div>`; }).join('')}</div>`;
+  return `<div class="hours${cols.length > 12 ? ' long' : ''}">${cols.map(h => { const n = new Date(h).getHours(); return `<div class="hcol" title="${money(by[h] || 0)}"><span class="hv">${by[h] ? money(by[h]) : ''}</span><i style="--h:${Math.round((by[h] || 0) / max * 100)}%"></i><small>${(n % 12 || 12) + (n < 12 ? ' am' : ' pm')}</small></div>`; }).join('')}</div>`;
 }
 
 /* ================= kitchen display helpers ================= */
@@ -1393,6 +1443,7 @@ document.addEventListener('submit', e => {
     if (name.length < 2) { $('#ndErr').textContent = 'Please type the dish name'; $('#ndName').focus(); return; }
     if (!(p1 > 0)) { $('#ndErr').textContent = 'Please type a price above 0'; $('#ndPrice').focus(); return; }
     if ($('#ndPrice2').value && !(p2 > 0)) { $('#ndErr').textContent = 'The second price has to be above 0'; return; }
+    if (!ALLCATS.some(c => c.id === catId)) { $('#ndErr').textContent = 'Please choose a category'; $('#ndCat').focus(); return; }
     if (ALLCATS.find(c => c.id === catId)?.items.some(x => x.name.toLowerCase() === name.toLowerCase())) { $('#ndErr').textContent = 'That category already has a dish with this name'; $('#ndName').focus(); return; }
     const l1 = $('#ndL1').value.trim() || 'Half', l2 = $('#ndL2').value.trim() || 'Full';
     if (p2 > 0 && l1.toLowerCase() === l2.toLowerCase()) { $('#ndErr').textContent = 'The two sizes need different names'; $('#ndL1').focus(); return; }
@@ -1419,6 +1470,7 @@ app.addEventListener('click', e => {
       const name = $('#edName').value.trim();
       if (name.length < 2) { $('#edErr').textContent = 'Please type the dish name'; return; }
       const catId = $('#edCat').value;
+      if (!ALLCATS.some(c => c.id === catId)) { $('#edErr').textContent = 'That category was just deleted. Please choose another.'; return; }
       if ((catId !== it.catId || name !== it.name) && ALLCATS.find(c => c.id === catId)?.items.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { $('#edErr').textContent = 'That category already has a dish with this name'; return; }
       let change;
       if (it.variants) { const vs = it.variants.map((v, k) => ({ label: $('#edL' + k).value.trim(), price: Math.round(+$('#edP' + k).value) })); if (vs.some(v => !(v.price > 0))) { $('#edErr').textContent = 'Every price has to be above 0'; return; } if (vs.some(v => !v.label) || new Set(vs.map(v => v.label.toLowerCase())).size < vs.length) { $('#edErr').textContent = 'Every size needs its own name'; return; } change = { name, variants: vs, catId }; }
@@ -1458,8 +1510,8 @@ app.addEventListener('click', e => {
   if (a) {
     pull();
     S.asks = S.asks || [];
-    const o = S.orders.find(x => x.id === S.last);
-    const table = (o && o.table) || S.table; if (!table) return tableSheet();
+    const o = S.orders.find(x => x.id === (a.closest('[data-order]')?.dataset.order || S.last));
+    const table = askTable(o); if (!table) return tableSheet();
     if (S.asks.some(x => x.table === table && x.what === a.dataset.ask)) { toast('The counter already has this request'); return; }
     S.asks.push({ id: Date.now(), table, what: a.dataset.ask, at: Date.now() });
     if (a.dataset.ask === BILL) { commit(); toast('The counter knows table ' + table.slice(1) + ' needs the bill'); return; }
