@@ -16,6 +16,8 @@ A one-day demo of a QR table-ordering website for Mitahara : The Courtyard Kitch
 
 Kitchen and counter screens stay awake while open, and ask for one tap to turn on the chime after a reload. Unknown addresses show `site/404.html`, which also sends `/table-5` or `/menu` to the right place.
 
+New orders go straight to the kitchen screen, and the counter sees them at the same time. The counter can change or reject an order until the kitchen starts cooking. The guest can cancel until then, and after that can ask to cancel.
+
 Guests pay after eating. Once the food is served they tap Ask for the bill, the counter gets the message, and the counter records cash or a payment to the waiter's QR. The site itself takes no payment.
 
 The counter has a table overview: tap a table to see all its orders, take one payment and print the bill. Owner, Table QR codes has a Print all button for the table cards. Owner, Menu editor can add, edit, move and delete categories and dishes, and undo every menu change. A dish can have two sizes with your own names for them. The counter gives refunds for paid orders that were cancelled or rejected, and the guest sees the reason for a rejection. On the tracking page guests see how long orders are taking, can split the bill, and can rate the meal; the owner sees the ratings.

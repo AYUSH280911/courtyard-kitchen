@@ -9,7 +9,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const timeOf = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' hr ago' : Math.floor(m / 1440) + (m < 2880 ? ' day ago' : ' days ago'); };
 const orderTotal = o => o.items.reduce((a, l) => a + l.qty * l.price, 0);
-const CLOSED = ['REJECTED', 'CANCELLED'], ACTIVE = ['PENDING', 'APPROVED', 'PREPARING', 'READY'];
+const CLOSED = ['REJECTED', 'CANCELLED'], ACTIVE = ['APPROVED', 'PREPARING', 'READY'];
 /* money still to take, or to give back, when an order was edited after it was paid */
 const dueOf = o => CLOSED.includes(o.status) || o.refunded ? 0 : o.paid ? Math.max(0, orderTotal(o) - (o.paidAmt ?? orderTotal(o))) : orderTotal(o);
 const backOf = o => o.paid && !o.refunded && !CLOSED.includes(o.status) ? Math.max(0, (o.paidAmt ?? 0) - orderTotal(o)) : 0;
@@ -114,6 +114,8 @@ const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'gu
 const load = () => { try {
   const f = JSON.parse(localStorage.getItem(KEY)); if (!f || !Array.isArray(f.orders)) return null;
   f.orders = f.orders.filter(o => o && o.id && o.status && TABLES.some(t => t.id === o.table) && Array.isArray(o.items) && o.items.length);
+  /* orders used to wait for the counter first; any still waiting go to the kitchen too */
+  f.orders.forEach(o => { if (o.status === 'PENDING') o.status = 'APPROVED'; });
   if (!Number.isFinite(f.seq)) f.seq = Math.max(106, ...f.orders.map(o => +String(o.id).slice(3) || 0));
   if (!Array.isArray(f.asks)) f.asks = [];
   return f;
@@ -169,7 +171,7 @@ function seed() {
       mk('MT-103', 'T10', 42, 'SERVED', 'cash', true, [['Corn Crispy / Chilly', 1], ['Hakka Noodles', 1], ['Veg Manchow Soup', 2], ['Oreo Shake', 2, 'Thick']]),
       mk('MT-104', 'T4', 18, 'READY', 'cash', false, [['Paneer Butter Masala', 1], ['Garlic Naan', 3], ['Jeera Rice', 1, 'Full']]),
       mk('MT-105', 'T8', 9, 'PREPARING', 'qr', true, [['Paneer Lawabdar', 1], ['Lachha Paratha', 2], ['Fresh Lime', 2, 'Soda']], 'Less spicy please'),
-      mk('MT-106', 'T11', 3, 'PENDING', 'cash', false, [['Sizzling Brownie with Ice-cream', 1], ['Kiwi Delight', 2]]),
+      mk('MT-106', 'T11', 3, 'APPROVED', 'cash', false, [['Sizzling Brownie with Ice-cream', 1], ['Kiwi Delight', 2]]),
     ],
   };
   st.orders.forEach((o, i) => { o.name = ['Rohit', 'Priya', 'Anil', 'Sneha', 'Vikas', 'Kavya'][i]; o.phone = '98765 4321' + i; });
@@ -194,7 +196,7 @@ const bc = 'BroadcastChannel' in window ? new BroadcastChannel(KEY) : null;
 function pull() { const f = load(); if (!f) return; for (const k of ['orders', 'seq', 'out', 'edits', 'stock', 'asks', 'resetAt']) S[k] = f[k]; }
 function commit(msg) { save(); bc?.postMessage(msg || 'sync'); renderCartbar(); refresh(); }
 function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUEST.map(k => [k, S[k]]));
-  const before = new Set(S.orders.flatMap(o => [o.id + o.status, o.cancelReq ? o.id + 'REQ' + o.cancelReq.at : '', o.cancelReq && o.cancelReq.status === 'declined' ? o.id + 'DEC' : '', o.paid ? o.id + 'PAID' : '']));
+  const before = new Set(S.orders.flatMap(o => [o.id + o.status, o.cancelReq ? o.id + 'REQ' + o.cancelReq.at : '', o.cancelReq && o.cancelReq.status === 'declined' ? o.id + 'DEC' : '', o.paid ? o.id + 'PAID' : '', o.id + 'ED' + o.edited]));
   const asksWere = S.asks || [], askedBefore = new Set(asksWere.map(a => a.id));
   S = Object.assign(n, keep); checkEpoch(); const followed = follow(), cartWas = cartTotal();
   if (view === 'counter' && canSee('counter')) (S.asks || []).filter(a => !askedBefore.has(a.id)).forEach(a => { chime(); toast('Table ' + a.table.slice(1) + ': ' + a.what.toLowerCase()); });
@@ -203,8 +205,9 @@ function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUE
   renderCartbar();
   if (sheetOpen() && $('#place')) { if (!S.cart.length) closeSheet(); else if (cartTotal() !== cartWas || menuChanged || followed) { drawCart(); if (cartTotal() !== cartWas) toast('A price changed. Please check your total.'); } }
   const fresh = S.orders.filter(o => !before.has(o.id + o.status));
-  if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => o.status === 'APPROVED').forEach(o => { chime(); toast('New ticket for table ' + o.table.slice(1)); });
-  if (view === 'counter' && canSee('counter')) fresh.filter(o => o.status === 'PENDING').forEach(o => { chime(); toast('New order from table ' + o.table.slice(1)); });
+  if (view === 'kitchen' && canSee('kitchen')) { fresh.filter(o => o.status === 'APPROVED').forEach(o => { chime(); toast('New ticket for table ' + o.table.slice(1)); });
+    S.orders.filter(o => o.edited && o.status === 'APPROVED' && !fresh.includes(o) && !before.has(o.id + 'ED' + o.edited)).forEach(o => { chime(); toast('Table ' + o.table.slice(1) + ' ticket was changed'); }); }
+  if (view === 'counter' && canSee('counter')) fresh.filter(o => o.status === 'APPROVED').forEach(o => { chime(); toast('New order from table ' + o.table.slice(1)); });
   const reqNew = S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open' && !before.has(o.id + 'REQ' + o.cancelReq.at));
   if (ALLOW[view] && canSee(view)) reqNew.forEach(o => { chime(); toast('Table ' + o.table.slice(1) + ' asked to cancel ' + o.id); });
   const mine = S.orders.find(o => o.id === S.last);
@@ -216,7 +219,7 @@ function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUE
   if (lost && (view === 'menu' || view === 'track')) toast('Order ' + lost.id + (lost.status === 'REJECTED' ? ' was not accepted' : ' was cancelled') + (view === 'menu' ? '. See Track order.' : ''));
   const mineNow = fresh.find(o => o.id === S.last && !CLOSED.includes(o.status));
   if (mineNow && (view === 'menu' || view === 'track')) { const f = FLOW.find(x => x[0] === mineNow.status); toast(f ? 'Your order: ' + f[1].toLowerCase() : 'Your order was updated'); try { navigator.vibrate && navigator.vibrate([10, 40, 10]); } catch {} if (mineNow.status === 'SERVED') setTimeout(confetti, 300); }
-  if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => o.status === 'CANCELLED').forEach(o => toast('Table ' + o.table.slice(1) + ' order was cancelled'));
+  if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => CLOSED.includes(o.status)).forEach(o => toast('Table ' + o.table.slice(1) + ' order was cancelled'));
   if (menuChanged && view === 'menu') { const y = scrollY, q = $('#q'), typed = q && q.value, at = q && q === document.activeElement ? q.selectionStart : null;
     /* redrawn at once, so someone typing in the search keeps the word and the cursor */
     render(() => { const n = $('#q'); if (n && typed != null) { n.value = typed; if (at !== null) { n.focus({ preventScroll: true }); n.setSelectionRange(at, at); } } scrollTo(0, y); }, true); livePill(); } else refresh(); } }
@@ -258,7 +261,7 @@ function openSheet(html, after) {
   if (!history.state?.sheet) history.pushState({ sheet: 1 }, '');
   after && after($('#sheetBody'));
   /* never take the cursor away from a field someone (or autofill) is already using */
-  setTimeout(() => { if (!$('.sheet-panel').contains(document.activeElement)) ($('#sheetBody [autofocus]') || $('.sheet-x')).focus({ preventScroll: true }); }, 60);
+  setTimeout(() => { if (!$('.sheet-panel').contains(document.activeElement) && !document.activeElement?.closest?.('#toast')) ($('#sheetBody [autofocus]') || $('.sheet-x')).focus({ preventScroll: true }); }, 60);
 }
 const sheetOpen = () => !sheet.hidden && !sheet.classList.contains('closing');
 function closeSheet() {
@@ -640,7 +643,7 @@ function vMenu() {
     <div class="wrap">
       <div><h3>Mitahara : The Courtyard Kitchen</h3><p>Takshshila Park &amp; Resorts, Madhin Chowk, NH 30, Jagdalpur, Chhattisgarh 494001</p></div>
       <div><h3>Hours</h3><p>Opens 11:30 AM every day. Thali is parcel only.</p></div>
-      <div><h3>How ordering works</h3><p>Order from your table, the counter confirms it, the kitchen cooks it, and you pay after eating: ask for the bill, then pay cash or scan the waiter's QR.</p></div>
+      <div><h3>How ordering works</h3><p>Order from your table, it goes straight to the kitchen, and you pay after eating: ask for the bill, then pay cash or scan the waiter's QR.</p></div>
       <p class="small"><b>Demo only, made by Ayush.</b> Courtyard Kitchen is a sample QR table-ordering system made to show Mitahara. It is not the restaurant's official website, and it takes no real orders or payments. Prices are from the restaurant's menu photos, Sep 2024.</p>
     </div>
   </footer>`;
@@ -859,7 +862,7 @@ function placeOrder(note) {
   pull();
   const id = 'MT-' + (++S.seq);
   const t = TABLES.find(x => x.id === S.table);
-  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'PENDING', pay: '', paid: false, note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })), cid: S.cid });
+  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'APPROVED', pay: '', paid: false, note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })), cid: S.cid });
   useStock(S.orders[S.orders.length - 1].items, 1); S.cid = undefined;
   S.mine.push(id); S.last = id; S.cart = []; S.cartNote = '';
   sheetDone = () => { location.hash = 'track'; toast('Order ' + id + ' placed'); setTimeout(confetti, 250); };
@@ -889,8 +892,7 @@ document.addEventListener('click', e => {
 
 /* ================= guest: track ================= */
 const FLOW = [
-  ['PENDING', 'Order received', 'The counter is checking it'],
-  ['APPROVED', 'Sent to the kitchen', 'The kitchen has your ticket'],
+  ['APPROVED', 'Order received', 'The kitchen has your order'],
   ['PREPARING', 'Being cooked', 'Fresh from the tandoor and the wok'],
   ['READY', 'Ready to serve', 'On its way to your table'],
   ['SERVED', 'Served', 'Enjoy your meal'],
@@ -908,20 +910,20 @@ function vTrack() {
   return `<section class="track wrap">${switcher}<div class="ticket" data-order="${o.id}">
     <div class="ticket-top"><i class="tprog" style="--p:${rej ? 0 : Math.max(.08, r / (FLOW.length - 1))}"></i><h1>${canc ? 'Order cancelled' : rej ? 'Order not accepted' : o.status === 'SERVED' ? 'Enjoy your meal' : 'Order ' + o.id}</h1><p>${o.name ? esc(o.name) + ' · ' : ''}Table ${o.table.slice(1)} · ${esc(o.area)} · placed ${timeOf(o.created)}</p>${HILLS(true)}</div>
     <div class="ticket-body">${etaHTML(o)}${billHTML(o)}${rateHTML(o)}
-      <ol class="steps">${FLOW.map((f, i) => `<li class="${rej ? (i === 0 ? 'no' : '') : i < r || (i === r && o.status === 'SERVED') ? 'done' : i === r ? 'now' : ''}${lastRank[o.id] !== undefined && lastRank[o.id] !== r && (i === r || i === r - 1) ? ' just' : ''}"><span class="bub">${ICON.check}</span><span><b>${f[1]}</b><small>${rej && i === 0 ? (canc ? (o.cancelReq?.status === 'approved' ? 'The restaurant accepted your request and cancelled this order.' : o.cancelledBy === 'guest' ? 'You cancelled this order.' : 'The restaurant cancelled this order. Please ask the staff.') : 'The counter could not take this order. ' + (o.reason ? 'Reason: ' + esc(o.reason) : 'Please ask the staff.')) : f[2]}</small></span></li>`).join('')}</ol>
+      <ol class="steps">${FLOW.map((f, i) => `<li class="${rej ? (i === 0 ? 'no' : '') : i < r || (i === r && o.status === 'SERVED') ? 'done' : i === r ? 'now' : ''}${lastRank[o.id] !== undefined && lastRank[o.id] !== r && (i === r || i === r - 1) ? ' just' : ''}"><span class="bub">${ICON.check}</span><span><b>${f[1]}</b><small>${rej && i === 0 ? (canc ? (o.cancelReq?.status === 'approved' ? 'The restaurant accepted your request and cancelled this order.' : o.cancelledBy === 'guest' ? 'You cancelled this order.' : 'The restaurant cancelled this order. Please ask the staff.') : 'The restaurant could not take this order. ' + (o.reason ? 'Reason: ' + esc(o.reason) : 'Please ask the staff.')) : f[2]}</small></span></li>`).join('')}</ol>
       ${o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status) && ACTIVE.includes(o.status) ? `<div class="creq" role="status">${o.cancelReq.status === 'open' ? 'You asked to cancel. The restaurant will reply here.' : o.cancelReq.status === 'declined' ? 'The restaurant could not cancel this order because your food is already being made.' : ''}</div>` : ''}
       <div class="receipt">${o.items.map(l => `<div class="r"><span>${l.qty} × ${esc(l.name)}${l.variant || l.choice || l.note ? ` <small style="color:var(--ink2)">(${esc([l.variant, l.choice, l.note].filter(Boolean).join(', '))})</small>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
         ${o.note ? `<div class="r rnote"><span>Note: ${esc(o.note)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
         <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more to pay' : o.paid ? paidHow(o) : rej ? 'Nothing to pay' : o.status === 'SERVED' ? 'To pay' : 'Pay after eating'}</span></div></div>${rej ? '' : splitHTML(o.status === 'SERVED' && dueOf(o) ? dueHere(o) : tot)}
-      <div class="toolbar" style="margin-top:16px"><a class="btn" href="#menu">Order more</a><button class="btn ghost" type="button" id="again">Add the same again</button>${['PENDING', 'APPROVED'].includes(o.status) ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel order</button>` : ['PREPARING', 'READY'].includes(o.status) && !(o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status)) ? `<button class="btn ghost" type="button" data-act="askcancel:${o.id}">Ask to cancel</button>` : ''}${!rej && o.status !== 'SERVED' ? '<button class="btn ghost" type="button" id="autoplay">Play (demo)</button>' : ''}</div>
+      <div class="toolbar" style="margin-top:16px"><a class="btn" href="#menu">Order more</a><button class="btn ghost" type="button" id="again">Add the same again</button>${['APPROVED'].includes(o.status) ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel order</button>` : ['PREPARING', 'READY'].includes(o.status) && !(o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status)) ? `<button class="btn ghost" type="button" data-act="askcancel:${o.id}">Ask to cancel</button>` : ''}${!rej && o.status !== 'SERVED' ? '<button class="btn ghost" type="button" id="autoplay">Play (demo)</button>' : ''}</div>
       <div class="asks">${ASKS.map(([w, l, i]) => { const on = (S.asks || []).some(a => a.table === askTable(o) && a.what === w); return `<button type="button" class="ask${on ? ' sent' : ''}" data-ask="${w}">${ICON[on ? 'check' : i]}<span>${l}${on ? '<small>Asked</small>' : ''}</span></button>`; }).join('')}</div>
-      <p class="demo-hint">This updates live as the counter and kitchen move your order along. In this demo, press Play to see it run.</p>
+      <p class="demo-hint">This updates live as the kitchen moves your order along. In this demo, press Play to see it run.</p>
     </div></div></section>`;
 }
 let auto = null, SPLIT = 1;
 /* a guide for the guest while the food is on its way; needs a few served orders to mean anything */
 function etaHTML(o) {
-  if (!['PENDING', 'APPROVED', 'PREPARING'].includes(o.status)) return '';
+  if (!['APPROVED', 'PREPARING'].includes(o.status)) return '';
   const t = serveTimes(S.orders.filter(isToday)); if (t.length < 3) return '';
   return `<p class="eta">${ICON.clock}<span>Orders today have taken about <b>${Math.max(1, Math.round(mean(t)))} min</b> to reach the table</span></p>`;
 }
@@ -931,7 +933,7 @@ function splitHTML(tot) {
 }
 const ASKS = [['Call staff to the table', 'Call waiter', 'bell'], ['Bring a water bottle', 'Water bottle', 'drop'], ['Clean the table', 'Clean table', 'table'], ['Bring plates and spoons', 'Plates, spoons', 'spoon'], ['Bring tissues', 'Tissues', 'tissue'], ['Pack the leftovers', 'Pack leftovers', 'pack']];
 /* once the food is served the guest can ask for the bill; the counter gets the message and takes the money */
-const dueHere = o => S.orders.filter(x => S.mine.includes(x.id) && x.table === o.table && x.status !== 'PENDING').reduce((a, x) => a + dueOf(x), 0);
+const dueHere = o => S.orders.filter(x => S.mine.includes(x.id) && x.table === o.table).reduce((a, x) => a + dueOf(x), 0);
 /* requests go to the table of an open order; after that, to the table the guest scanned last */
 const askTable = o => o && (ACTIVE.includes(o.status) || dueOf(o) > 0) ? o.table : S.table || (o && o.table);
 function billHTML(o) {
@@ -991,7 +993,7 @@ function setStatus(id, st, extra = {}, from) {
   const o = S.orders.find(x => x.id === id); if (!o) return false;
   if (from && !from.includes(o.status)) { toast(id + ' was already changed on another screen'); refresh(); return false; }
   if (st && st !== o.status) {
-    if (CLOSED.includes(st) && ['PENDING', 'APPROVED'].includes(o.status)) useStock(o.items, -1);
+    if (CLOSED.includes(st) && ['APPROVED'].includes(o.status)) useStock(o.items, -1);
     o.status = st; o['t_' + st] = Date.now();
     /* a finished order can't be cancelled any more, so an open request ends with it */
     if (!ACTIVE.includes(st) && o.cancelReq && o.cancelReq.status === 'open') o.cancelReq = { ...o.cancelReq, status: 'closed' };
@@ -1000,11 +1002,12 @@ function setStatus(id, st, extra = {}, from) {
   commit(); return true;
 }
 function ocard(o, acts, cls = '') {
-  return `<article class="ocard ${cls}" data-o="${o.id}"><div class="oh"><b>Table ${o.table.slice(1)}</b><small class="${['PENDING', 'APPROVED', 'PREPARING'].includes(o.status) && Date.now() - o.created > 15 * 60000 ? 'late' : ''}">${o.id} · ${ago(o.created)}</small></div>
+  return `<article class="ocard ${cls}" data-o="${o.id}"><div class="oh"><b>Table ${o.table.slice(1)}</b><small class="${['APPROVED', 'PREPARING'].includes(o.status) && Date.now() - o.created > 15 * 60000 ? 'late' : ''}">${o.id} · ${ago(o.created)}</small></div>
     ${view === 'kitchen' && ['APPROVED', 'PREPARING'].includes(o.status) ? (() => { const m = (Date.now() - o.created) / 60000; return `<div class="age ${m > 20 ? 'late' : m > 10 ? 'mid' : ''}" title="${Math.round(m)} minutes since ordered"><i style="--w:${Math.min(100, Math.round(m / 25 * 100))}%"></i></div>`; })() : ''}
     ${o.name ? `<div class="who">${esc(o.name)}${view === 'counter' || view === 'owner' ? ' · ' + esc(o.phone || '') : ''}</div>` : ''}
     <ul>${o.items.map((l, ix) => `<li class="${l.done ? 'done' : ''}" ${view === 'kitchen' && o.status === 'PREPARING' ? `data-tick="${o.id}:${ix}" role="button" tabindex="0" aria-pressed="${!!l.done}"` : ''}><i>${l.qty}×</i><span>${esc(l.name)}${l.variant || l.choice || l.note ? ` <small>${esc([l.variant, l.choice, l.note].filter(Boolean).join(' · '))}</small>` : ''}</span></li>`).join('')}</ul>
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+    ${view === 'kitchen' && o.edited && ['APPROVED', 'PREPARING'].includes(o.status) ? `<div class="note">Changed by the counter ${ago(o.edited)}</div>` : ''}
     ${o.cancelReq && o.cancelReq.status === 'open' && ALLOW[view] ? `<div class="creq">Guest asked to cancel ${ago(o.cancelReq.at)}<span class="toolbar"><button class="btn sun" type="button" data-act="okcancel:${o.id}">Approve cancel</button><button class="btn ghost" type="button" data-act="nocancel:${o.id}">Decline</button></span></div>` : ''}
     <div class="acts">${acts}</div></article>`;
 }
@@ -1013,13 +1016,12 @@ app.addEventListener('click', e => {
   const [act, id] = b.dataset.act.split(':');
   if (['cancel', 'refund', 'okcancel'].includes(act) && !armed(b)) return;
   const map = {
-    approve: () => { if (setStatus(id, 'APPROVED', {}, ['PENDING'])) { toast(id + ' sent to the kitchen'); chime(); } },
     reject: () => rejectSheet(id),
     cancel: () => {
       const f = load(); const o = (f ? f.orders : S.orders).find(x => x.id === id); if (!o) return;
-      if (view === 'track' && !['PENDING', 'APPROVED'].includes(o.status)) { toast('The kitchen has started. Send a cancel request instead.'); refresh(); return; }
+      if (view === 'track' && !['APPROVED'].includes(o.status)) { toast('The kitchen has started. Send a cancel request instead.'); refresh(); return; }
       if (['SERVED', 'CANCELLED', 'REJECTED'].includes(o.status)) { toast('This order is already closed'); return; }
-      if (!setStatus(id, 'CANCELLED', { cancelledBy: view === 'track' ? 'guest' : view }, view === 'track' ? ['PENDING', 'APPROVED'] : ACTIVE)) return;
+      if (!setStatus(id, 'CANCELLED', { cancelledBy: view === 'track' ? 'guest' : view }, view === 'track' ? ['APPROVED'] : ACTIVE)) return;
       toast(id + ' cancelled' + (o.paid && !o.refunded ? (view === 'track' ? '. The counter will refund your payment.' : '. It was paid, so the counter has to refund it.') : ''));
     },
     refund: () => { const o = S.orders.find(x => x.id === id); if (!o || !o.paid || o.refunded) return; const amt = tookOf(o); setStatus(id, null, { refunded: true, refundAmt: amt, refundedAt: Date.now() }); toast(money(amt) + ' refund recorded for ' + id); },
@@ -1027,7 +1029,7 @@ app.addEventListener('click', e => {
     bill: () => billSheet(id),
     askcancel: () => {
       pull(); const o = S.orders.find(x => x.id === id); if (!o) return;
-      if (['PENDING', 'APPROVED'].includes(o.status)) { setStatus(id, 'CANCELLED', { cancelledBy: 'guest' }); toast('Order cancelled'); return; }
+      if (['APPROVED'].includes(o.status)) { setStatus(id, 'CANCELLED', { cancelledBy: 'guest' }); toast('Order cancelled'); return; }
       if (!['PREPARING', 'READY'].includes(o.status)) return toast('This order is already closed');
       if (o.cancelReq && o.cancelReq.status === 'open') return toast('Your request is already with the restaurant');
       setStatus(id, null, { cancelReq: { status: 'open', at: Date.now() } }); toast('Cancel request sent to the restaurant');
@@ -1054,7 +1056,7 @@ function rejectSheet(id) {
   b => b.addEventListener('click', e => {
     if (!e.target.closest('#rrGo') || !sheetOpen()) return;
     const reason = $('#rrOwn').value.trim() || $('input[name=rr]:checked', b).value;
-    sheetDone = () => { if (setStatus(id, 'REJECTED', reason ? { reason } : {}, ['PENDING'])) toast(id + ' rejected' + (o.paid ? '. It was paid, so the counter has to refund it.' : '')); };
+    sheetDone = () => { if (setStatus(id, 'REJECTED', reason ? { reason } : {}, ['APPROVED'])) toast(id + ' rejected' + (o.paid ? '. It was paid, so the counter has to refund it.' : '')); };
     closeSheet();
   }));
 }
@@ -1065,7 +1067,7 @@ function armed(b) {
   return false;
 }
 /* a paid table no longer needs its bill */
-function billDone(t) { if (!tableOrders(t).some(o => o.status !== 'PENDING' && dueOf(o) > 0)) S.asks = (S.asks || []).filter(a => a.table !== t || a.what !== BILL); }
+function billDone(t) { if (!tableOrders(t).some(o => dueOf(o) > 0)) S.asks = (S.asks || []).filter(a => a.table !== t || a.what !== BILL); }
 function takePay(id, how) {
   pull(); const o = S.orders.find(x => x.id === id); if (!o) return;
   if (!dueOf(o)) { toast('Nothing left to pay on ' + id); refresh(); return; }
@@ -1078,17 +1080,16 @@ function tableState(t) {
   const l = tableOrders(t); if (!l.length) return ['free', 'Free'];
   const has = s => l.some(o => o.status === s);
   if (wantsBill(t)) return ['wants', 'Wants the bill'];
-  return has('PENDING') ? ['wait', 'New order'] : has('READY') ? ['ready', 'Food ready'] : has('APPROVED') || has('PREPARING') ? ['cook', 'Cooking'] : ['pay', 'To pay'];
+  return has('READY') ? ['ready', 'Food ready'] : has('APPROVED') ? ['wait', 'New order'] : has('PREPARING') ? ['cook', 'Cooking'] : ['pay', 'To pay'];
 }
 function tableBill(t) {
   const l = tableOrders(t), n = t.slice(1);
   if (!l.length) return toast('Table ' + n + ' is free');
-  const take = l.filter(o => o.status !== 'PENDING' && dueOf(o) > 0), due = take.reduce((a, o) => a + dueOf(o), 0), wait = l.filter(o => o.status === 'PENDING').length;
+  const take = l.filter(o => dueOf(o) > 0), due = take.reduce((a, o) => a + dueOf(o), 0);
   const total = l.reduce((a, o) => a + orderTotal(o), 0), left = l.reduce((a, o) => a + dueOf(o), 0);
   openSheet(`<div class="bill"><h2 id="sheetTitle">Table ${n} · Bill</h2><p class="sub">Mitahara · ${esc(TABLES.find(x => x.id === t).area)} · ${l.length} ${l.length === 1 ? 'order' : 'orders'} · ${timeOf(Date.now())}</p>
     ${l.map(o => `<div class="receipt"><div class="r rh"><b>${o.id} · ${esc(o.name || '')}</b><span class="badge ${dueOf(o) ? 'due' : 'paid'}">${dueOf(o) ? money(dueOf(o)) + ' due' : 'Paid'}</span></div>${o.items.map(i => `<div class="r"><span>${i.qty} × ${esc(i.name)}${i.variant ? ' (' + esc(i.variant) + ')' : ''}</span><span>${money(i.qty * i.price)}</span></div>`).join('')}</div>`).join('')}
     <div class="sum"><div><span>All orders</span><span>${money(total)}</span></div><div><span>Already paid</span><span>${money(total - left)}</span></div><div class="tot"><span>To pay</span><span>${money(left)}</span></div></div>
-    ${wait ? `<p class="credit">${wait === 1 ? 'One order is' : wait + ' orders are'} still waiting to be confirmed, so ${wait === 1 ? 'it is' : 'they are'} not collected yet.</p>` : ''}
     <p class="credit">A demo bill, not a tax invoice.</p></div>
     <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${due ? `<button class="btn ghost" type="button" id="tbQr">QR · ${money(due)}</button><button class="btn" type="button" id="tbPaid">Cash · ${money(due)}</button>` : ''}</div>`,
   b => b.addEventListener('click', e => {
@@ -1112,9 +1113,9 @@ function billSheet(id) {
   b => b.addEventListener('click', e => { if (e.target.closest('#billPaid, #billQr') && sheetOpen()) { const how = e.target.closest('#billQr') ? 'qr' : 'cash'; sheetDone = () => takePay(id, how); closeSheet(); } }));
 }
 function editOrder(id) {
-  const o = S.orders.find(x => x.id === id); if (!o || o.status !== 'PENDING') return toast('Only orders waiting at the counter can be edited');
+  const o = S.orders.find(x => x.id === id); if (!o || o.status !== 'APPROVED') return toast('The kitchen has already started on ' + id);
   const lines = o.items.map(l => ({ ...l }));
-  const draw = () => `<h2 id="sheetTitle">Edit ${o.id} · Table ${o.table.slice(1)}</h2><p class="sub">${esc(o.name || '')} · change quantities or remove dishes before it goes to the kitchen</p>
+  const draw = () => `<h2 id="sheetTitle">Edit ${o.id} · Table ${o.table.slice(1)}</h2><p class="sub">${esc(o.name || '')} · change quantities or remove dishes until the kitchen starts cooking</p>
     <div class="lines">${lines.map((l, i) => `<div class="line"><span class="nm">${esc(l.name)}<small>${esc([l.variant, l.choice].filter(Boolean).join(' · ') || money(l.price) + ' each')}</small></span><span class="lp">${money(l.qty * l.price)}</span>
       <span class="qty"><button type="button" data-el="${i}" data-d="-1" aria-label="One less ${esc(l.name)}">−</button><b>${l.qty}</b><button type="button" data-el="${i}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></span></div>`).join('') || '<p class="muted">No dishes left. Saving will cancel this order.</p>'}</div>
     <div class="sum"><div class="tot"><span>New total</span><span>${money(lines.reduce((a, l) => a + l.qty * l.price, 0))}</span></div></div>
@@ -1125,10 +1126,10 @@ function editOrder(id) {
       if (+d.dataset.d > 0) { const sk = stockOf(l.id), was = o.items.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0), now = lines.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0); if (sk.qty != null && now + 1 > sk.qty + was) { toast('No more ' + l.name + ' in stock'); return; } }
       l.qty = Math.min(20, l.qty + +d.dataset.d); if (l.qty <= 0) lines.splice(+d.dataset.el, 1); const { el, d: dir } = d.dataset; b.innerHTML = draw(); ($(`[data-el="${el}"][data-d="${dir}"]`, b) || $('#eoSave')).focus({ preventScroll: true }); return; }
     if (e.target.closest('#eoSave')) {
-      if (!lines.length) { sheetDone = () => { if (setStatus(id, 'CANCELLED', { cancelledBy: 'counter' }, ['PENDING'])) toast(id + ' cancelled'); }; return closeSheet(); }
+      if (!lines.length) { sheetDone = () => { if (setStatus(id, 'CANCELLED', { cancelledBy: 'counter' }, ['APPROVED'])) toast(id + ' cancelled'); }; return closeSheet(); }
       sheetDone = () => {
         pull(); const cur = S.orders.find(x => x.id === id);
-        if (!cur || cur.status !== 'PENDING') { toast(id + ' was already changed on another screen'); refresh(); return; }
+        if (!cur || cur.status !== 'APPROVED') { toast(id + ' was already changed on another screen'); refresh(); return; }
         restock(cur.items, lines);
         cur.items = lines; cur.edited = Date.now(); commit(); toast(id + ' updated');
       };
@@ -1176,7 +1177,7 @@ function vKitchen() {
   const col = (title, list, acts, cls) => `<div class="col"><h2>${title}<span>${list.length}</span></h2>${list.length ? list.map(o => ocard(o, acts(o), cls)).join('') : '<p class="muted">Nothing here right now</p>'}</div>`;
   const by = s => S.orders.filter(o => o.status === s).sort((a, b) => a.created - b.created);
   return `<section class="staff wrap">
-    <div class="staff-head"><div><h1>Kitchen</h1><p>New tickets appear here as soon as the counter confirms them. A chime plays when a ticket moves.</p></div>
+    <div class="staff-head"><div><h1>Kitchen</h1><p>New orders appear here as soon as guests place them. A chime plays when one arrives or changes.</p></div>
       <div class="toolbar">${soundBtn()}<span class="clock" id="kclock">${timeOf(Date.now())}</span><button class="btn ghost" type="button" id="bigText" aria-pressed="${document.body.classList.contains('big')}">Large text</button></div></div>
     ${cookSum()}
     <div class="board">
@@ -1188,18 +1189,18 @@ function vKitchen() {
 
 /* ================= counter ================= */
 function vCounter() {
-  const pend = S.orders.filter(o => o.status === 'PENDING');
-  /* an order waiting to be confirmed is in the first column only; it moves to cash once accepted */
-  const due = S.orders.filter(o => o.status !== 'PENDING' && dueOf(o) > 0), back = S.orders.filter(o => o.status !== 'PENDING' && backOf(o) > 0);
-  const dueSum = due.reduce((a, o) => a + dueOf(o), 0);
+  /* an order is in the first column until the kitchen starts on it, then with the payments, so it never shows twice */
+  const isNew = o => o.status === 'APPROVED', pend = S.orders.filter(isNew);
+  const due = S.orders.filter(o => !isNew(o) && dueOf(o) > 0), back = S.orders.filter(o => !isNew(o) && backOf(o) > 0);
+  const dueSum = S.orders.reduce((a, o) => a + dueOf(o), 0);
   return `<section class="staff wrap">
-    <div class="staff-head"><div><h1>Counter</h1><p>Confirm new orders. Guests pay after eating: take cash, or bring your QR to the table.</p></div>${soundBtn()}</div>
-    <div class="strip"><div><small>Waiting to confirm</small><b>${pend.length}</b></div><div><small>Still to collect</small><b>${money(dueSum)}</b></div><div><small>Table requests</small><b>${(S.asks || []).length}</b></div><div><small>Cancel requests</small><b>${S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open').length}</b></div></div>
+    <div class="staff-head"><div><h1>Counter</h1><p>New orders go straight to the kitchen. You can change or reject one until cooking starts. Guests pay after eating: take cash, or bring your QR to the table.</p></div>${soundBtn()}</div>
+    <div class="strip"><div><small>New orders</small><b>${pend.length}</b></div><div><small>Still to collect</small><b>${money(dueSum)}</b></div><div><small>Table requests</small><b>${(S.asks || []).length}</b></div><div><small>Cancel requests</small><b>${S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open').length}</b></div></div>
     ${(() => { const rq = S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open' && o.status !== 'CANCELLED'); return rq.length ? `<div class="col" style="margin-bottom:16px"><h2>Cancel requests<span>${rq.length}</span></h2>${rq.map(o => ocard(o, '')).join('')}</div>` : ''; })()}
     ${(() => { const rf = S.orders.filter(owesRefund); return rf.length ? `<div class="col" style="margin-bottom:16px"><h2>Refunds to give<span>${rf.length}</span></h2>${rf.map(o => ocard(o, `<span class="badge due" style="align-self:center">${o.status === 'REJECTED' ? 'Rejected' : 'Cancelled'} after paying</span><button class="btn" type="button" data-act="refund:${o.id}">Refund ${money(tookOf(o))}</button>`)).join('')}</div>` : ''; })()}
-    ${(S.asks || []).length ? `<div class="asklist">${S.asks.slice().sort((a, b) => (b.what === BILL) - (a.what === BILL) || a.at - b.at).map(a => { const bill = a.what === BILL, d = bill ? tableOrders(a.table).reduce((n, o) => n + (o.status === 'PENDING' ? 0 : dueOf(o)), 0) : 0; return `<div class="askrow${bill ? ' wants' : ''}"><span class="pulse-dot"></span><b>Table ${a.table.slice(1)}</b><span>${bill ? 'Needs the bill' + (d ? ' · ' + money(d) : '') : esc(a.what)} · ${ago(a.at)}</span><span class="toolbar">${d ? `<button class="btn sun" type="button" data-tb="${a.table}">Open bill</button>` : ''}<button class="btn${d ? ' ghost' : ''}" type="button" data-done="${a.id}">Done</button></span></div>`; }).join('')}</div>` : ''}
+    ${(S.asks || []).length ? `<div class="asklist">${S.asks.slice().sort((a, b) => (b.what === BILL) - (a.what === BILL) || a.at - b.at).map(a => { const bill = a.what === BILL, d = bill ? tableOrders(a.table).reduce((n, o) => n + dueOf(o), 0) : 0; return `<div class="askrow${bill ? ' wants' : ''}"><span class="pulse-dot"></span><b>Table ${a.table.slice(1)}</b><span>${bill ? 'Needs the bill' + (d ? ' · ' + money(d) : '') : esc(a.what)} · ${ago(a.at)}</span><span class="toolbar">${d ? `<button class="btn sun" type="button" data-tb="${a.table}">Open bill</button>` : ''}<button class="btn${d ? ' ghost' : ''}" type="button" data-done="${a.id}">Done</button></span></div>`; }).join('')}</div>` : ''}
     <div class="board" style="grid-template-columns:repeat(2,minmax(280px,1fr))">
-      <div class="col"><h2>New orders to confirm<span>${pend.length}</span></h2>${pend.length ? pend.map(o => ocard(o, `<button class="btn sun" type="button" data-act="approve:${o.id}">Send to kitchen</button><button class="btn ghost" type="button" data-act="edit:${o.id}">Edit</button><button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`, 'new')).join('') : '<p class="muted">No new orders</p>'}</div>
+      <div class="col"><h2>New orders<span>${pend.length}</span></h2>${pend.length ? pend.map(o => ocard(o, `${backOf(o) > 0 ? `<span class="badge due" style="align-self:center">Give back ${money(backOf(o))}</span><button class="btn" type="button" data-act="giveback:${o.id}">Given back</button>` : ''}<button class="btn ghost" type="button" data-act="edit:${o.id}">Edit</button><button class="btn ghost" type="button" data-act="bill:${o.id}">Bill</button><button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`, 'new')).join('') : '<p class="muted">No new orders</p>'}</div>
       <div class="col"><h2>Payments to collect<span>${due.length}</span></h2>${back.map(o => ocard(o, `<span class="badge due" style="align-self:center">Give back ${money(backOf(o))}</span><button class="btn" type="button" data-act="giveback:${o.id}">Given back</button>`)).join('')}${due.length ? due.map(o => ocard(o, `<span class="badge due" style="align-self:center">${money(dueOf(o))} due</span><button class="btn" type="button" data-act="paid:${o.id}">Paid cash</button><button class="btn" type="button" data-act="paidqr:${o.id}">Paid by QR</button><button class="btn ghost" type="button" data-act="bill:${o.id}">Bill</button>${o.status !== 'SERVED' ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>` : ''}`)).join('') : '<p class="muted">Everyone has paid</p>'}</div>
     </div>
     <h2 class="tbh">Tables</h2><p class="credit">Tap a table to see everything it ordered and take one payment.</p>
@@ -1267,7 +1268,7 @@ function filterOrders() {
 const OFS = [['all', 'All'], ['active', 'In progress'], ['served', 'Served'], ['closed', 'Cancelled'], ['refund', 'Refunds'], ['req', 'Cancel requests']];
 const OFN = {
   all: () => true,
-  active: o => ['PENDING', 'APPROVED', 'PREPARING', 'READY'].includes(o.status),
+  active: o => ['APPROVED', 'PREPARING', 'READY'].includes(o.status),
   served: o => o.status === 'SERVED',
   closed: o => ['CANCELLED', 'REJECTED'].includes(o.status),
   refund: o => o.refunded || (o.paid && ['CANCELLED', 'REJECTED'].includes(o.status)),
@@ -1277,16 +1278,14 @@ app.addEventListener('click', e => { const f = e.target.closest('[data-of]'); if
 function vOwner() {
   const tot = orderTotal, day = S.orders.filter(inDay);
   /* refunded orders are not sales */
-  const waiting = day.filter(o => o.status === 'PENDING'), waitSum = waiting.reduce((a, o) => a + tot(o), 0);
-  /* an order counts once the counter has accepted it */
-  const ok = day.filter(o => o.status !== 'PENDING' && !CLOSED.includes(o.status) && !o.refunded);
+  const ok = day.filter(o => !CLOSED.includes(o.status) && !o.refunded);
   const refunds = day.filter(o => o.refunded).reduce((a, o) => a + (o.refundAmt ?? tookOf(o)), 0);
   const sales = ok.reduce((a, o) => a + tot(o), 0);
   const paid = ok.reduce((a, o) => a + tot(o) - dueOf(o), 0);
-  const live = S.orders.filter(o => ['PENDING', 'APPROVED', 'PREPARING', 'READY'].includes(o.status)).length;
+  const live = S.orders.filter(o => ['APPROVED', 'PREPARING', 'READY'].includes(o.status)).length;
   const counts = {}; ok.forEach(o => o.items.forEach(l => counts[l.name] = (counts[l.name] || 0) + l.qty));
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6), max = top[0]?.[1] || 1;
-  const label = { PENDING: 'Waiting for counter', APPROVED: 'Sent to kitchen', PREPARING: 'Cooking', READY: 'Ready', SERVED: 'Served', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
+  const label = { APPROVED: 'Sent to kitchen', PREPARING: 'Cooking', READY: 'Ready', SERVED: 'Served', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
   const tabs = ['today', 'menu', 'tables', 'staff'].map(t => `<button type="button" data-ot="${t}" aria-pressed="${otab === t}" class="${otab === t ? 'on' : ''}">${{ today: 'Today', menu: 'Menu editor', tables: 'Table QR codes', staff: 'Staff' }[t]}</button>`).join('');
   /* kitchen speed: minutes from order placed to served, for orders the demo timed */
   const timed = serveTimes(ok);
@@ -1307,7 +1306,7 @@ function vOwner() {
       <div class="kpi"><small>Average order</small><b data-count="${Math.round(ok.length ? sales / ok.length : 0)}" data-money="1">${money(ok.length ? sales / ok.length : 0)}</b></div>
       <div class="kpi"><small>Collected so far</small><b data-count="${paid}" data-money="1">${money(paid)}</b></div>
     </div>
-    ${(() => { const cash = ok.filter(o => o.paid && o.pay === 'cash').reduce((a, o) => a + tot(o) - dueOf(o), 0), onl = paid - cash, pc = paid ? Math.round(cash / paid * 100) : 0; return `<div class="split panel"><div class="split-top"><span><i class="sw1"></i>Cash ${money(cash)}</span><span><i class="sw2"></i>QR ${money(onl)}</span>${sales > paid ? `<span>Not paid yet ${money(sales - paid)}</span>` : ''}${waitSum ? `<span>Waiting to confirm ${money(waitSum)}</span>` : ''}${refunds ? `<span>Refunded ${money(refunds)}</span>` : ''}</div><div class="split-bar"><i style="--w:${pc}%"></i></div></div>`; })()}
+    ${(() => { const cash = ok.filter(o => o.paid && o.pay === 'cash').reduce((a, o) => a + tot(o) - dueOf(o), 0), onl = paid - cash, pc = paid ? Math.round(cash / paid * 100) : 0; return `<div class="split panel"><div class="split-top"><span><i class="sw1"></i>Cash ${money(cash)}</span><span><i class="sw2"></i>QR ${money(onl)}</span>${sales > paid ? `<span>Not paid yet ${money(sales - paid)}</span>` : ''}${refunds ? `<span>Refunded ${money(refunds)}</span>` : ''}</div><div class="split-bar"><i style="--w:${pc}%"></i></div></div>`; })()}
     <div class="panels">
       <div class="panel"><h2>Orders by hour</h2>${hourChart(ok, tot)}</div>
       ${speedPanel}
@@ -1315,9 +1314,9 @@ function vOwner() {
       ${ratePanel}
       <div class="panel"><h2>All orders · ${live} in progress</h2><div class="pills" role="group" aria-label="Show orders" style="margin:-4px 0 10px">${OFS.map(([k, l]) => `<button type="button" data-of="${k}" aria-pressed="${OF === k}">${l} (${day.filter(OFN[k]).length})</button>`).join('')}</div><label class="search" style="margin-bottom:10px">${ICON.search}<span class="sr">Find an order</span><input id="oq" type="search" placeholder="Order, table, name or phone" autocomplete="off" value="${esc(OQ)}"></label><p class="muted" id="oNone" hidden>No order matches that</p><div class="olist">${day.filter(OFN[OF]).reverse().map(o => `<div class="orow" data-n="${esc([o.id, 'table ' + o.table.slice(1), o.name, o.phone, (o.phone || '').replace(' ', '')].join(' ').toLowerCase())}"><b>${o.id}</b><span>Table ${o.table.slice(1)} · ${esc(o.name || '')} · ${(n => n + (n === 1 ? ' item' : ' items'))(o.items.reduce((a, l) => a + l.qty, 0))}</span><span>${money(tot(o))}</span><span class="s">${timeOf(o.created)} · ${label[o.status]}${o.reason ? ' (' + esc(o.reason) + ')' : ''}${o.phone ? ' · ' + esc(o.phone) : ''}</span><span class="badge ${o.refunded ? 'ref' : owesRefund(o) ? 'due' : o.paid && !dueOf(o) ? 'paid' : CLOSED.includes(o.status) ? '' : 'due'}">${o.refunded ? 'Refunded' : owesRefund(o) ? 'Refund due' : o.paid && !dueOf(o) ? 'Paid' : ['REJECTED', 'CANCELLED'].includes(o.status) ? 'No charge' : 'Due'}</span>${(() => {
       const a = [];
-      if (o.status === 'PENDING') a.push(`<button class="btn sun" type="button" data-act="approve:${o.id}">Approve</button>`, `<button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`);
+      if (o.status === 'APPROVED') a.push(`<button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`);
       if (o.cancelReq && o.cancelReq.status === 'open' && o.status !== 'CANCELLED') a.push(`<button class="btn sun" type="button" data-act="okcancel:${o.id}">Approve cancel request</button>`, `<button class="btn ghost" type="button" data-act="nocancel:${o.id}">Decline</button>`);
-      else if (['PENDING', 'APPROVED', 'PREPARING', 'READY'].includes(o.status)) a.push(`<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>`);
+      else if (['APPROVED', 'PREPARING', 'READY'].includes(o.status)) a.push(`<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>`);
       if (o.paid && !o.refunded && ['SERVED', 'CANCELLED', 'REJECTED'].includes(o.status)) a.push(`<button class="btn ghost" type="button" data-act="refund:${o.id}">Refund ${money(tookOf(o))}</button>`);
       return a.length ? `<span style="grid-column:1/-1" class="toolbar oacts">${a.join('')}</span>` : '';
     })()}</div>`).join('') || '<p class="muted">No orders here</p>'}</div></div>
@@ -1364,11 +1363,11 @@ after.owner = () => {
   $('.view.still') ? fill() : requestAnimationFrame(() => setTimeout(fill, 60));
   $$('[data-ot]').forEach(b => b.addEventListener('click', () => { otab = b.dataset.ot; render(() => $(`[data-ot="${otab}"]`)?.focus({ preventScroll: true })); }));
   $('#copySum')?.addEventListener('click', async () => {
-    const day = S.orders.filter(inDay), waiting = day.filter(o => o.status === 'PENDING'), ok = day.filter(o => o.status !== 'PENDING' && !CLOSED.includes(o.status) && !o.refunded), t = orderTotal, rf = day.filter(o => o.refunded);
+    const day = S.orders.filter(inDay), ok = day.filter(o => !CLOSED.includes(o.status) && !o.refunded), t = orderTotal, rf = day.filter(o => o.refunded);
     const sales = ok.reduce((a, o) => a + t(o), 0), got = ok.reduce((a, o) => a + t(o) - dueOf(o), 0), cash = ok.filter(o => o.paid && o.pay === 'cash').reduce((a, o) => a + t(o) - dueOf(o), 0);
     const cnt = {}; ok.forEach(o => o.items.forEach(l => cnt[l.name] = (cnt[l.name] || 0) + l.qty));
     const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, c]) => `- ${n}: ${c}`).join('\n');
-    const txt = `Mitahara · today\nOrders: ${ok.length}\nSales: ${money(sales)} (cash ${money(cash)}, QR ${money(got - cash)}, not paid yet ${money(sales - got)})\n${waiting.length ? `Waiting to confirm: ${waiting.length} (${money(waiting.reduce((a, o) => a + t(o), 0))})\n` : ''}Cancelled or rejected: ${day.filter(o => CLOSED.includes(o.status)).length}\nRefunded: ${rf.length} (${money(rf.reduce((a, o) => a + (o.refundAmt ?? tookOf(o)), 0))})\nMost ordered:\n${top}`;
+    const txt = `Mitahara · today\nOrders: ${ok.length}\nSales: ${money(sales)} (cash ${money(cash)}, QR ${money(got - cash)}, not paid yet ${money(sales - got)})\nCancelled or rejected: ${day.filter(o => CLOSED.includes(o.status)).length}\nRefunded: ${rf.length} (${money(rf.reduce((a, o) => a + (o.refundAmt ?? tookOf(o)), 0))})\nMost ordered:\n${top}`;
     try { await navigator.clipboard.writeText(txt); toast('Summary copied'); } catch { openSheet(`<h2 id="sheetTitle">Today's summary</h2><p class="sub">Copying isn't allowed here, so select and copy it yourself.</p><pre class="sumtxt">${esc(txt)}</pre>`); }
   });
   if ($('#oq')) { filterOrders(); $('#oq').addEventListener('input', e => { OQ = e.target.value.trim().toLowerCase(); filterOrders(); }); }
