@@ -1,5 +1,5 @@
 // Mitahara : The Courtyard Kitchen — menu read from the restaurant's own menu photos on Google Maps (Sep 2024).
-// Item format: "Name|price"  or  "Name|p1/p2|Label1/Label2"  or  "Name|price||Choice A/Choice B"
+// Item format: "Name|price"  or  "Name|p1/p2|Label1/Label2"  or  "Name|price||Choice A/Choice B"  (sizes and choices can go together)
 // Tags after a "#": "Name#sweet|270". All dishes are vegetarian.
 window.CK_MENU = [
   { group: 'Mitahara specials', id: 'spl-starter', name: 'Mitahara special starters', special: true, items:
@@ -12,7 +12,7 @@ window.CK_MENU = [
   { group: 'Starters', id: 'tandoor', name: 'Tandoor starter', items:
     'Tandoori Aloo|160;Tandoori Achari Aloo|180;Tandoori Aloo Najakat|200;Harabhara Kabab|200;Veg Seekh Kabab|200;Mushroom Tikka|200;Cheese Mushroom Tikka|250;Paneer Tikka|200;Paneer Achari Tikka|200;Paneer Pudina Tikka|200;Paneer Lasooni Tikka|200;Paneer Peri Peri Tikka|200;Paneer Kali Mirch Tikka|200;Paneer Malai Tikka|220;Paneer Beetroot Tikka|220;Paneer Smokey Tikka|220;Paneer Cheesy Tikka|250;Paneer Pahadi Kabab|220;Paneer Peshwari Kabab|220;Paneer Reshmi Kabab|220;Babycorn Tikka|250;Paneer Seekh Kabab|280;Kaju Seekh Kabab|280' },
   { group: 'Starters', id: 'chinese-starter', name: 'Chinese starter', items:
-    'Veg Manchurian|180||Dry/Gravy;Gobi Manchurian / Chilly|180;Potato Chilly|180;Honey Potato Chilly|180;Crispy Veg|180;Chana Roast / Chilly|190;Corn Crispy / Chilly#loved|190;Veg Lollipop Shots|210;Mushroom Chilly|210;Mushroom 65|210;Garlic Butter Mushroom|250;Baby Corn Crispy / Chilly|220;Paneer Chilly|220||Dry/Gravy;Paneer 65|220;Paneer Majestic|230;Paneer Papadam|240;Paneer Kurkure|240;Paneer Dragon|250;Paneer Crispy|250;Paneer Tai Pai|250' },
+    'Veg Manchurian|180||Dry/Gravy;Gobi Manchurian / Chilly|180||Manchurian/Chilly;Potato Chilly|180;Honey Potato Chilly|180;Crispy Veg|180;Chana Roast / Chilly|190||Roast/Chilly;Corn Crispy / Chilly#loved|190||Crispy/Chilly;Veg Lollipop Shots|210;Mushroom Chilly|210;Mushroom 65|210;Garlic Butter Mushroom|250;Baby Corn Crispy / Chilly|220||Crispy/Chilly;Paneer Chilly|220||Dry/Gravy;Paneer 65|220;Paneer Majestic|230;Paneer Papadam|240;Paneer Kurkure|240;Paneer Dragon|250;Paneer Crispy|250;Paneer Tai Pai|250' },
   { group: 'Starters', id: 'spring-rolls', name: 'Spring rolls', items:
     'Veg Spring Roll|170;Kurkure Veg Spring Roll|190;Cheese Overloaded Spring Roll|190;Mushroom Garlic Spring Roll|190;Paneer Hi-Fi Spring Roll|190' },
   { group: 'Starters', id: 'rolls', name: 'Rolls', items:
@@ -36,7 +36,7 @@ window.CK_MENU = [
   { group: 'Breads & rice', id: 'bread', name: 'Indian bread', items:
     'Phulka|25||Plain/Butter/Ghee;Tandoori Roti|30||Plain/Butter;Mutthi Chur-Chur Roti|35;Plain Naan|35;Butter Naan|40;Garlic Naan|50;Lachha Paratha|40;Aloo / Paneer Naan|60||Aloo/Paneer;Missi Roti|60;Cheese Naan|80;Masala Kulcha|80||Aloo/Paneer/Mix;Kashmiri Naan|100;Bread Basket|180' },
   { group: 'Breads & rice', id: 'rice', name: 'Indian rice', items:
-    'Plain Rice|70/100|Half/Full;Jeera Rice|80/120|Half/Full;Onion / Onion Tomato Jeera Rice|90/130|Half/Full;Masala Rice|150;Veg Pulao|180;Curd Rice|150;Dal Khichdi|170||Plain/Tadka;Vegetable Dal Khichdi|180' },
+    'Plain Rice|70/100|Half/Full;Jeera Rice|80/120|Half/Full;Onion / Onion Tomato Jeera Rice|90/130|Half/Full|Onion/Onion Tomato;Masala Rice|150;Veg Pulao|180;Curd Rice|150;Dal Khichdi|170||Plain/Tadka;Vegetable Dal Khichdi|180' },
   { group: 'Breads & rice', id: 'biryani', name: 'Biryani', items:
     'Veg Biryani|200;Paneer Biryani|220;Veg Hyderabadi Biryani|220;Matka Rawad Biriyani|280' },
 

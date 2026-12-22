@@ -134,7 +134,7 @@ function seed() {
   const mk = (id, t, mins, status, pay, paid, items, note = '') => ({
     id, table: t, area: TABLES.find(x => x.id === t).area, created: now - mins * m, status, pay, paid, note, sample: true,
     ...(status === 'SERVED' ? { t_SERVED: now - mins * m + (14 + (mins % 13)) * m } : {}),
-    items: items.map(([nm, q, v]) => { const it = ITEMS.find(x => x.name === nm); const vv = v && it.variants ? it.variants.find(x => x.label === v) : null; return { id: it.id, name: it.name, qty: q, variant: vv ? vv.label : '', choice: '', price: vv ? vv.price : it.price, note: '' }; }),
+    items: items.map(([nm, q, v]) => { const it = ITEMS.find(x => x.name === nm); const vv = v && it.variants ? it.variants.find(x => x.label === v) : null; return { id: it.id, name: it.name, qty: q, variant: vv ? vv.label : '', choice: it.choices ? it.choices[0] : '', price: vv ? vv.price : it.price, note: '' }; }),
   });
   const st = {
     seq: 106, out: {}, table: null, cart: [], mine: [], asks: [{ id: 1, table: 'T4', what: 'Bring a water bottle', at: now - 2 * m, sample: true }],
@@ -427,10 +427,10 @@ addEventListener('resize', () => { movePill(); moveInd(); });
 
 function render(then) {
   const go = () => {
-    if (!canSee(view)) { app.innerHTML = '<div class="view">' + vLogin(view) + '</div>'; setTimeout(() => $('#lEmail')?.focus({ preventScroll: true }), 80); then && then(); return; }
+    if (!canSee(view)) { app.innerHTML = '<div class="view">' + vLogin(view) + '</div>'; setTimeout(() => $('#lEmail')?.focus({ preventScroll: true }), 80); then && then(); keepAwake(); return; }
     app.innerHTML = '<div class="view">' + ({ menu: vMenu, track: vTrack, kitchen: vKitchen, counter: vCounter, stock: vStock, owner: vOwner }[view])() + '</div>';
     after[view] && after[view]();
-    then && then();
+    then && then(); keepAwake();
   };
   if (!document.startViewTransition || reduced) return go();
   const vt = document.startViewTransition(go);
@@ -473,7 +473,7 @@ function rowHTML(it) {
   const simple = !it.variants && !it.choices;
   const stk = stockOf(it.id), out = stk.lv === 'out';
   const price = it.variants ? it.variants.map(v => money(v.price)).join(' / ') : money(it.price);
-  const sub = it.variants ? it.variants.map(v => v.label).join(' / ') : it.choices ? it.choices.join(' · ') : '';
+  const sub = [it.variants && it.variants.map(v => v.label).join(' / '), it.choices && it.choices.join(' · ')].filter(Boolean).join(', ');
   const low = stk.lv === 'low' ? `<span class="tag low">${stk.qty != null ? 'Only ' + stk.qty + ' left' : 'Running low'}</span>` : '';
   const tag = low + (it.tag === 'loved' ? '<span class="tag loved">Guest favourite</span>' : it.tag ? `<span class="tag">${esc(it.tag[0].toUpperCase() + it.tag.slice(1))}</span>` : '');
   let act;
@@ -1056,9 +1056,30 @@ function editOrder(id) {
     }
   }));
 }
-let actx;
+let actx, sound = false;
+/* browsers keep a page silent until someone touches it, so after a reload staff are asked for one tap */
+const soundBtn = () => sound ? '' : `<button class="btn sun sndbtn" type="button">${ICON.bell}Turn on sound</button>`;
+function unlock(e) {
+  if (sound || !e.isTrusted) return; sound = true;
+  try { actx = actx || new AudioContext(); actx.resume(); } catch {}
+  if (e.target.closest?.('.sndbtn')) { chime(); toast('Sound is on'); }
+  setTimeout(() => $$('.sndbtn').forEach(b => b.remove()), 0);
+}
+addEventListener('click', unlock, true); addEventListener('keydown', unlock, true);
+/* the kitchen and counter tablets should not fall asleep between orders */
+let wake = null, wakeBusy = false;
+async function keepAwake() {
+  if (!navigator.wakeLock || wakeBusy) return;
+  const want = () => ['kitchen', 'counter'].includes(view) && canSee(view) && !document.hidden;
+  if (!want()) { const w = wake; wake = null; if (w) w.release().catch(() => {}); return; }
+  if (wake) return;
+  wakeBusy = true;
+  try { const w = await navigator.wakeLock.request('screen'); wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); } catch {}
+  wakeBusy = false; if (wake && !want()) keepAwake();
+}
+document.addEventListener('visibilitychange', () => keepAwake());
 function chime() {
-  try { actx = actx || new AudioContext(); const t = actx.currentTime;
+  try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); const t = actx.currentTime;
     [660, 880].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + i * .14); g.gain.linearRampToValueAtTime(.12, t + i * .14 + .02); g.gain.exponentialRampToValueAtTime(.001, t + i * .14 + .5); o.connect(g).connect(actx.destination); o.start(t + i * .14); o.stop(t + i * .14 + .55); });
   } catch {}
 }
@@ -1076,7 +1097,7 @@ function vKitchen() {
   const by = s => S.orders.filter(o => o.status === s).sort((a, b) => a.created - b.created);
   return `<section class="staff wrap">
     <div class="staff-head"><div><h1>Kitchen</h1><p>New tickets appear here as soon as the counter confirms them. A chime plays when a ticket moves.</p></div>
-      <div class="toolbar"><span class="clock" id="kclock">${timeOf(Date.now())}</span><button class="btn ghost" type="button" id="bigText" aria-pressed="${document.body.classList.contains('big')}">Large text</button></div></div>
+      <div class="toolbar">${soundBtn()}<span class="clock" id="kclock">${timeOf(Date.now())}</span><button class="btn ghost" type="button" id="bigText" aria-pressed="${document.body.classList.contains('big')}">Large text</button></div></div>
     ${cookSum()}
     <div class="board">
       ${col('New tickets', by('APPROVED'), o => `<button class="btn sun" type="button" data-act="cook:${o.id}">Start cooking</button><button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>`, 'new')}
@@ -1092,7 +1113,7 @@ function vCounter() {
   const due = S.orders.filter(o => o.status !== 'PENDING' && dueOf(o) > 0), back = S.orders.filter(o => o.status !== 'PENDING' && backOf(o) > 0);
   const dueSum = due.reduce((a, o) => a + dueOf(o), 0);
   return `<section class="staff wrap">
-    <div class="staff-head"><div><h1>Counter</h1><p>Confirm new orders. Guests pay after eating: take cash, or bring your QR to the table.</p></div></div>
+    <div class="staff-head"><div><h1>Counter</h1><p>Confirm new orders. Guests pay after eating: take cash, or bring your QR to the table.</p></div>${soundBtn()}</div>
     <div class="strip"><div><small>Waiting to confirm</small><b>${pend.length}</b></div><div><small>Still to collect</small><b>${money(dueSum)}</b></div><div><small>Table requests</small><b>${(S.asks || []).length}</b></div><div><small>Cancel requests</small><b>${S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open').length}</b></div></div>
     ${(() => { const rq = S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open' && o.status !== 'CANCELLED'); return rq.length ? `<div class="col" style="margin-bottom:16px"><h2>Cancel requests<span>${rq.length}</span></h2>${rq.map(o => ocard(o, '')).join('')}</div>` : ''; })()}
     ${(() => { const rf = S.orders.filter(owesRefund); return rf.length ? `<div class="col" style="margin-bottom:16px"><h2>Refunds to give<span>${rf.length}</span></h2>${rf.map(o => ocard(o, `<span class="badge due" style="align-self:center">${o.status === 'REJECTED' ? 'Rejected' : 'Cancelled'} after paying</span><button class="btn" type="button" data-act="refund:${o.id}">Refund ${money(tookOf(o))}</button>`)).join('')}</div>` : ''; })()}
@@ -1274,10 +1295,10 @@ after.owner = () => {
   $('#aq')?.addEventListener('input', e => { const q = e.target.value.toLowerCase(); $$('.avail .mrow').forEach(l => l.hidden = !l.dataset.n.includes(q)); $$('.avail .mcat').forEach(c => c.hidden = !!q && !$$('.mrow', c).some(r => !r.hidden)); });
   { const p2 = $('#ndPrice2'), show = () => { $('#ndSizes').hidden = !p2.value && !$('#ndL1').value && !$('#ndL2').value; }; if (p2) { p2.addEventListener('input', show); show(); } }
   $$('[data-av]').forEach(c => c.addEventListener('change', () => { pull(); setStock(c.dataset.av, c.checked ? { level: 'in', qty: (S.stock?.[c.dataset.av]?.qty === 0 ? undefined : S.stock?.[c.dataset.av]?.qty) } : { level: 'out' }); toast(BY_ID[c.dataset.av].name + (c.checked ? ' is back on' : ' marked sold out')); }));
-  if ($('.qrc')) loadQR().then(() => $$('.qrc').forEach(el => { el.innerHTML = ''; const base = location.href.split('#')[0]; new window.QRCode(el, { text: base + '#table-' + el.dataset.q, width: 220, height: 220, colorDark: '#1f3b2a', colorLight: '#ffffff' }); })).catch(() => $$('.qrc').forEach(el => el.innerHTML = '<p class="muted">QR codes could not load</p>'));
+  if ($('.qrc')) loadQR().then(() => $$('.qrc').forEach(el => { el.innerHTML = ''; const base = location.href.split('#')[0]; new window.QRCode(el, { text: base + '#table-' + el.dataset.q, width: 220, height: 220, colorDark: '#1f3b2a', colorLight: '#ffffff' }); })).catch(() => $$('.qrc').forEach(el => el.innerHTML = '<p class="muted">QR codes could not load. Check the internet, then open this tab again.</p>'));
 };
 let qrP;
-function loadQR() { return qrP = qrP || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); }); }
+function loadQR() { return qrP = qrP || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; s.onload = res; s.onerror = () => { qrP = null; s.remove(); rej(); }; document.head.append(s); }); }
 
 /* keep "x min ago" fresh on staff screens */
 setInterval(() => { if (['kitchen', 'counter'].includes(view) && sheet.hidden && canSee(view)) refresh(); }, 30000);
@@ -1472,7 +1493,10 @@ app.addEventListener('click', e => {
 route();
 livePill();
 const ready = () => document.body.classList.add('ready');
-const minShow = () => reduced ? 0 : Math.max(0, 900 - performance.now());
-document.fonts ? document.fonts.ready.then(() => setTimeout(ready, minShow())) : setTimeout(ready, minShow());
-setTimeout(ready, 3000);
+/* the hello animation plays once per visit; after that the page opens almost at once */
+let seen = false; try { seen = !!sessionStorage.getItem('ck-seen'); sessionStorage.setItem('ck-seen', '1'); } catch {}
+const minShow = () => reduced ? 0 : Math.max(0, (seen ? 250 : 900) - performance.now());
+const fl = $('#fonts'), css = new Promise(r => { if (!fl || fl.media === 'all') return r(); fl.addEventListener('load', r); fl.addEventListener('error', r); });
+css.then(() => document.fonts && document.fonts.ready).then(() => setTimeout(ready, minShow()));
+setTimeout(ready, 2000);
 }
