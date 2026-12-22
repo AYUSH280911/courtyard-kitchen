@@ -686,6 +686,26 @@ body.big .ocard li i{min-width:32px}
 }
 @media(min-width:900px){.tbs{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .cartbar[hidden]~.livepill{bottom:calc(20px + env(safe-area-inset-bottom))}
+/* round 18 */
+.eta{display:flex;gap:10px;align-items:center;margin:0 0 18px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--sage) 22%,transparent);font-size:14.5px}
+.eta svg{width:20px;flex:none;fill:var(--moss)}
+.splitb{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1.5px dashed var(--line);border-radius:14px}
+.splitb small{display:block;color:var(--ink2);font-size:13.5px}
+.splitb .qty{flex:none}.splitb button:disabled{opacity:.35}
+.rate{display:grid;gap:10px;justify-items:center;text-align:center;margin:0 0 22px;padding:16px;border-radius:18px;background:var(--bg)}
+.stars{display:flex;gap:2px}
+.stars button{border:0;background:none;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;transition:transform .25s var(--spring)}
+.stars button:hover{transform:scale(1.12)}
+.stars svg{width:32px;height:32px;fill:var(--line);transition:fill .25s}
+.stars .on svg{fill:var(--sun)}
+.say{display:flex;gap:8px;width:100%}
+.say input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:0 12px;font-size:16px;min-height:46px}
+.said{margin:0;color:var(--ink2);overflow-wrap:anywhere}
+.ravg{display:flex;align-items:center;gap:12px;margin-bottom:12px}.ravg b{font:900 34px/1 var(--disp)}
+.ravg svg,.rlist svg{display:inline-block;width:15px;height:15px;fill:var(--sun);vertical-align:-2px}
+.rlist{display:grid;gap:8px;max-height:260px;overflow:auto}
+.rlist>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:10px 12px;border-radius:14px;background:var(--bg);font-size:14px;overflow-wrap:anywhere}
+.rlist small{display:block;color:var(--ink2)}.rlist>div>b{white-space:nowrap}.rlist em{color:var(--ink2);font-style:normal}
 /* round 17 */
 .ptop .btn,.ptop .mini{white-space:nowrap;flex:none}
 .lnote{margin-top:8px}

@@ -19,6 +19,9 @@ const owesRefund = o => o.paid && !o.refunded && CLOSED.includes(o.status);
 /* the restaurant's day runs from 4 am, so a late dinner still counts as today */
 const dayStart = () => { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return d.setHours(4, 0, 0, 0); };
 const isToday = o => o.sample || o.created >= dayStart();
+/* minutes from order to table, for today's served orders */
+const serveTimes = list => list.filter(o => o.status === 'SERVED' && o.t_SERVED && o.t_SERVED > o.created).map(o => (o.t_SERVED - o.created) / 60000);
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   leaf: '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 37C10 30 6 20 9 6c8 3 17 10 17 21 0 4-2 7-6 10z"/><path d="M20 37c4-8 4-17 0-27" fill="none" stroke="var(--bg)" stroke-width="1.6"/></svg>',
@@ -810,20 +813,45 @@ function vTrack() {
   const switcher = mineList.length > 1 ? `<div class="pills mineSw" role="group" aria-label="Your orders">${mineList.slice().reverse().map(x => `<button type="button" data-mine="${x.id}" aria-pressed="${x.id === o.id}">${x.id} · ${esc((FLOW.find(f => f[0] === x.status) || [0, x.status === 'CANCELLED' ? 'Cancelled' : 'Not accepted'])[1])}</button>`).join('')}</div>` : '';
   setTimeout(() => { lastRank[o.id] = r; }, 0);
   const tot = o.items.reduce((a, l) => a + l.qty * l.price, 0);
-  return `<section class="track wrap">${switcher}<div class="ticket">
+  return `<section class="track wrap">${switcher}<div class="ticket" data-order="${o.id}">
     <div class="ticket-top"><i class="tprog" style="--p:${rej ? 0 : Math.max(.08, r / (FLOW.length - 1))}"></i><h1>${canc ? 'Order cancelled' : rej ? 'Order not accepted' : o.status === 'SERVED' ? 'Enjoy your meal' : 'Order ' + o.id}</h1><p>${o.name ? esc(o.name) + ' · ' : ''}Table ${o.table.slice(1)} · ${esc(o.area)} · placed ${timeOf(o.created)}</p>${HILLS(true)}</div>
-    <div class="ticket-body">
+    <div class="ticket-body">${etaHTML(o)}${rateHTML(o)}
       <ol class="steps">${FLOW.map((f, i) => `<li class="${rej ? (i === 0 ? 'no' : '') : i < r || (i === r && o.status === 'SERVED') ? 'done' : i === r ? 'now' : ''}${lastRank[o.id] !== undefined && lastRank[o.id] !== r && (i === r || i === r - 1) ? ' just' : ''}"><span class="bub">${ICON.check}</span><span><b>${f[1]}</b><small>${rej && i === 0 ? (canc ? (o.cancelledBy === 'guest' ? 'You cancelled this order.' : 'The restaurant cancelled this order. Please ask the staff.') : 'The counter could not take this order. ' + (o.reason ? 'Reason: ' + esc(o.reason) : 'Please ask the staff.')) : f[2]}</small></span></li>`).join('')}</ol>
       ${o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status) && ACTIVE.includes(o.status) ? `<div class="creq" role="status">${o.cancelReq.status === 'open' ? 'You asked to cancel. The restaurant will reply here.' : o.cancelReq.status === 'declined' ? 'The restaurant could not cancel this order because your food is already being made.' : ''}</div>` : ''}
       <div class="receipt">${o.items.map(l => `<div class="r"><span>${l.qty} × ${esc(l.name)}${l.variant || l.choice || l.note ? ` <small style="color:var(--ink2)">(${esc([l.variant, l.choice, l.note].filter(Boolean).join(', '))})</small>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
         ${o.note ? `<div class="r rnote"><span>Note: ${esc(o.note)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
-        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more at the counter' : o.paid ? (o.pay === 'online' ? 'Paid online' : 'Paid at counter') : rej ? 'Nothing to pay' : 'Pay at counter'}</span></div></div>
+        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more at the counter' : o.paid ? (o.pay === 'online' ? 'Paid online' : 'Paid at counter') : rej ? 'Nothing to pay' : 'Pay at counter'}</span></div></div>${rej ? '' : splitHTML(tot)}
       <div class="toolbar" style="margin-top:16px"><a class="btn" href="#menu">Order more</a><button class="btn ghost" type="button" id="again">Add the same again</button>${['PENDING', 'APPROVED'].includes(o.status) ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel order</button>` : ['PREPARING', 'READY'].includes(o.status) && !(o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status)) ? `<button class="btn ghost" type="button" data-act="askcancel:${o.id}">Ask to cancel</button>` : ''}${!rej && o.status !== 'SERVED' ? '<button class="btn ghost" type="button" id="autoplay">Play (demo)</button>' : ''}</div>
       <div class="asks"><button type="button" class="ask" data-ask="Call staff to the table">${ICON.bell}<span>Call staff</span></button><button type="button" class="ask" data-ask="Bring the bill">${ICON.bill}<span>Ask for the bill</span></button><button type="button" class="ask" data-ask="Bring water">${ICON.drop}<span>Water please</span></button></div>
       <p class="demo-hint">This updates live as the counter and kitchen move your order along. In this demo, press Play to see it run.</p>
     </div></div></section>`;
 }
-let auto = null;
+let auto = null, SPLIT = 1;
+/* a guide for the guest while the food is on its way; needs a few served orders to mean anything */
+function etaHTML(o) {
+  if (!['PENDING', 'APPROVED', 'PREPARING'].includes(o.status)) return '';
+  const t = serveTimes(S.orders.filter(isToday)); if (t.length < 3) return '';
+  return `<p class="eta">${ICON.clock}<span>Orders today have taken about <b>${Math.max(1, Math.round(mean(t)))} min</b> to reach the table</span></p>`;
+}
+function splitHTML(tot) {
+  return `<div class="splitb"><span><b>Split the bill</b><small aria-live="polite">${SPLIT > 1 ? money(Math.ceil(tot / SPLIT)) + ' each for ' + SPLIT + ' people' + (tot % SPLIT ? ', rounded up' : '') : 'Choose how many people are paying'}</small></span>
+    <span class="qty"><button type="button" id="spM" data-sp="-1" aria-label="One person less" ${SPLIT < 2 ? 'disabled' : ''}>−</button><b>${SPLIT}</b><button type="button" id="spP" data-sp="1" aria-label="One person more" ${SPLIT > 19 ? 'disabled' : ''}>+</button></span></div>`;
+}
+function rateHTML(o) {
+  if (o.status !== 'SERVED') return '';
+  return `<div class="rate"><b>${o.rating ? 'Thank you for telling us' : 'How was your meal?'}</b>
+    <div class="stars" role="group" aria-label="Rate your meal">${[1, 2, 3, 4, 5].map(n => `<button type="button" id="star${n}" data-rate="${n}" class="${n <= (o.rating || 0) ? 'on' : ''}" aria-pressed="${n === o.rating}" aria-label="${n} ${n === 1 ? 'star' : 'stars'}">${ICON.star}</button>`).join('')}</div>
+    ${!o.rating ? '' : o.said ? `<p class="said">“${esc(o.said)}”</p>` : '<form id="sayForm" class="say"><input id="sayIn" maxlength="140" placeholder="Anything to add?" aria-label="Tell the owner more"><button class="btn" type="submit">Send</button></form>'}</div>`;
+}
+app.addEventListener('click', e => {
+  const s = e.target.closest('[data-sp]'); if (s) { SPLIT = Math.max(1, Math.min(20, SPLIT + +s.dataset.sp)); refresh(); return; }
+  const r = e.target.closest('[data-rate]'); if (r) { const o = S.orders.find(x => x.id === r.closest('[data-order]').dataset.order); if (o) setStatus(o.id, null, { rating: +r.dataset.rate }, ['SERVED']); }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'sayForm') return; e.preventDefault();
+  const said = $('#sayIn').value.trim(); if (!said) { $('#sayIn').focus(); return; }
+  if (setStatus(e.target.closest('[data-order]').dataset.order, null, { said }, ['SERVED'])) toast('Sent to the owner');
+});
 app.addEventListener('click', e => { const m = e.target.closest('[data-mine]'); if (!m) return; S.last = m.dataset.mine; save(); render(); livePill(); });
 after.track = () => {
   $('#again')?.addEventListener('click', e => {
@@ -1116,12 +1144,16 @@ function vOwner() {
   const label = { PENDING: 'Waiting for counter', APPROVED: 'Sent to kitchen', PREPARING: 'Cooking', READY: 'Ready', SERVED: 'Served', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
   const tabs = ['today', 'menu', 'tables', 'staff'].map(t => `<button type="button" data-ot="${t}" class="${otab === t ? 'on' : ''}">${{ today: 'Today', menu: 'Menu editor', tables: 'Table QR codes', staff: 'Staff' }[t]}</button>`).join('');
   /* kitchen speed: minutes from order placed to served, for orders the demo timed */
-  const timed = ok.filter(o => o.status === 'SERVED' && o.t_SERVED && o.t_SERVED > o.created).map(o => (o.t_SERVED - o.created) / 60000);
-  const avgServe = timed.length ? Math.round(timed.reduce((a, b) => a + b, 0) / timed.length) : null;
+  const timed = serveTimes(ok);
+  const avgServe = timed.length ? Math.round(mean(timed)) : null;
   const onTime = timed.filter(m => m <= 20).length;
   const speedPanel = `<div class="panel speed"><h2>Kitchen speed</h2>${timed.length
     ? `<div class="spd"><div><small>Average time to serve</small><b>${avgServe} min</b></div><div><small>Served within 20 min</small><b>${onTime} of ${timed.length}</b></div></div><div class="spdbar" role="img" aria-label="${onTime} of ${timed.length} orders served within 20 minutes"><i data-w="${Math.round(onTime / timed.length * 100)}"></i></div>`
     : '<p class="muted">Times show here once an order placed today is marked served.</p>'}</div>`;
+  const rated = day.filter(o => o.rating).sort((a, b) => b.created - a.created), avgR = rated.length ? mean(rated.map(o => o.rating)) : 0;
+  const ratePanel = `<div class="panel"><h2>What guests said</h2>${rated.length
+    ? `<div class="ravg"><b>${avgR.toFixed(1)}</b><span>${ICON.star} from ${rated.length} ${rated.length === 1 ? 'rating' : 'ratings'} today</span></div><div class="rlist">${rated.slice(0, 8).map(o => `<div><b>${o.rating} ${ICON.star}</b><span>${o.said ? esc(o.said) : '<em>No comment</em>'}<small>${o.id} · Table ${o.table.slice(1)} · ${esc(o.name || '')}</small></span></div>`).join('')}</div>`
+    : '<p class="muted">Guests can rate their meal once it is served. Ratings show here.</p>'}</div>`;
   let body = '';
   if (otab === 'today') body = `
     <div class="kpis">
@@ -1135,6 +1167,7 @@ function vOwner() {
       <div class="panel"><h2>Orders by hour</h2>${hourChart(ok, tot)}</div>
       ${speedPanel}
       <div class="panel"><h2>Most ordered today</h2><div class="bars">${top.map(([n, c]) => `<div class="bar"><span>${esc(n)}</span><b>${c}</b><span class="tr"><i data-w="${Math.round(c / max * 100)}"></i></span></div>`).join('') || '<p class="muted">No orders yet</p>'}</div></div>
+      ${ratePanel}
       <div class="panel"><h2>All orders · ${live} in progress</h2><div class="pills" role="group" aria-label="Show orders" style="margin:-4px 0 10px">${OFS.map(([k, l]) => `<button type="button" data-of="${k}" aria-pressed="${OF === k}">${l} (${day.filter(OFN[k]).length})</button>`).join('')}</div><label class="search" style="margin-bottom:10px">${ICON.search}<span class="sr">Find an order</span><input id="oq" type="search" placeholder="Order, table, name or phone" autocomplete="off" value="${esc(OQ)}"></label><p class="muted" id="oNone" hidden>No order matches that</p><div class="olist">${day.filter(OFN[OF]).reverse().map(o => `<div class="orow" data-n="${esc([o.id, 'table ' + o.table.slice(1), o.name, o.phone, (o.phone || '').replace(' ', '')].join(' ').toLowerCase())}"><b>${o.id}</b><span>Table ${o.table.slice(1)} · ${esc(o.name || '')} · ${o.items.reduce((a, l) => a + l.qty, 0)} items</span><span>${money(tot(o))}</span><span class="s">${timeOf(o.created)} · ${label[o.status]}${o.reason ? ' (' + esc(o.reason) + ')' : ''}${o.phone ? ' · ' + esc(o.phone) : ''}</span><span class="badge ${o.refunded ? 'ref' : owesRefund(o) ? 'due' : o.paid && !dueOf(o) ? 'paid' : CLOSED.includes(o.status) ? '' : 'due'}">${o.refunded ? 'Refunded' : owesRefund(o) ? 'Refund due' : o.paid && !dueOf(o) ? 'Paid' : ['REJECTED', 'CANCELLED'].includes(o.status) ? 'No charge' : 'Due'}</span>${(() => {
       const a = [];
       if (o.status === 'PENDING') a.push(`<button class="btn sun" type="button" data-act="approve:${o.id}">Approve</button>`, `<button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`);
