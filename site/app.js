@@ -108,8 +108,20 @@ const TABLES = window.CK_TABLES.map(([id, area]) => ({ id, n: +id.slice(1), area
 const KEY = 'ck-courtyard-demo-v2';
 let S;
 const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'guest', 'cartNote', 'epoch'];
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null } };
-const loadGuest = () => { for (const st of ['sessionStorage', 'localStorage']) try { const g = JSON.parse(window[st].getItem(GKEY)); if (g) return g; } catch {} return null; };
+/* saved data can be cut short or damaged; keep what is usable, so the site always opens */
+const load = () => { try {
+  const f = JSON.parse(localStorage.getItem(KEY)); if (!f || !Array.isArray(f.orders)) return null;
+  f.orders = f.orders.filter(o => o && o.id && o.status && TABLES.some(t => t.id === o.table) && Array.isArray(o.items) && o.items.length);
+  if (!Number.isFinite(f.seq)) f.seq = Math.max(106, ...f.orders.map(o => +String(o.id).slice(3) || 0));
+  if (!Array.isArray(f.asks)) f.asks = [];
+  return f;
+} catch { return null } };
+const loadGuest = () => { for (const st of ['sessionStorage', 'localStorage']) try {
+  const g = JSON.parse(window[st].getItem(GKEY)); if (!g || typeof g !== 'object') continue;
+  g.cart = Array.isArray(g.cart) ? g.cart.filter(l => l && l.id && l.qty > 0) : []; if (!Array.isArray(g.mine)) g.mine = [];
+  if (g.table && !TABLES.some(t => t.id === g.table)) g.table = null;
+  return g;
+} catch {} return null; };
 let guestSig = '';
 function save() {
   const shared = { ...S }, g = {}; GUEST.forEach(k => { if (S[k] !== undefined) g[k] = S[k]; delete shared[k]; }); delete shared.locked;
@@ -170,7 +182,7 @@ function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUE
   if (ALLOW[view] && canSee(view)) reqNew.forEach(o => { chime(); toast('Table ' + o.table.slice(1) + ' asked to cancel ' + o.id); });
   const mine = S.orders.find(o => o.id === S.last);
   if (mine && mine.cancelReq && mine.cancelReq.status === 'declined' && !before.has(mine.id + 'DEC') && (view === 'menu' || view === 'track')) toast('The restaurant could not cancel your order');
-  if (mine && mine.paid && !CLOSED.includes(mine.status) && !before.has(mine.id + 'PAID') && (view === 'menu' || view === 'track')) toast('Payment received. Thank you!');
+  if (S.orders.some(o => (S.mine || []).includes(o.id) && o.paid && !CLOSED.includes(o.status) && !before.has(o.id + 'PAID')) && (view === 'menu' || view === 'track')) toast('Payment received. Thank you!');
   /* staff tapped Done on something this table asked for */
   else if (view === 'menu' || view === 'track') { const t = (mine && mine.table) || S.table, gone = asksWere.filter(a => a.table === t && !(S.asks || []).some(b => b.id === a.id)); if (gone.length) toast(gone.some(a => a.what === BILL) ? 'Your bill is coming to the table' : 'The staff are on it'); }
   const mineNow = fresh.find(o => o.id === S.last);
@@ -430,7 +442,7 @@ function refresh() {
   if (!canSee(view)) return;
   const y = scrollY;
   /* keep what someone is typing, the cursor and inner scroll when live orders redraw the screen */
-  const sel = e => e.id ? '#' + CSS.escape(e.id) : e.dataset.cnt ? `[data-cnt="${e.dataset.cnt}"]` : null;
+  const sel = e => e.id ? '#' + CSS.escape(e.id) : (k => k ? `[data-${k}="${CSS.escape(e.dataset[k])}"]` : null)(['cnt', 'tick', 'act', 'done', 'tb', 'ask', 'of', 'mine'].find(k => e.dataset[k]));
   const typed = $$('input, select', app).filter(e => e.type !== 'checkbox' && (e.id || e === document.activeElement) && sel(e)).map(e => [sel(e), e.value]);
   const act = app.contains(document.activeElement) ? document.activeElement : null, focus = act && sel(act);
   let caret = null; try { caret = act && act.selectionStart; } catch {}
@@ -1033,7 +1045,7 @@ function editOrder(id) {
       if (+d.dataset.d > 0) { const sk = stockOf(l.id), was = o.items.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0), now = lines.filter(x => x.id === l.id).reduce((n, x) => n + x.qty, 0); if (sk.qty != null && now + 1 > sk.qty + was) { toast('No more ' + l.name + ' in stock'); return; } }
       l.qty = Math.min(20, l.qty + +d.dataset.d); if (l.qty <= 0) lines.splice(+d.dataset.el, 1); b.innerHTML = draw(); return; }
     if (e.target.closest('#eoSave')) {
-      if (!lines.length) { sheetDone = () => setStatus(id, 'CANCELLED', { cancelledBy: 'counter' }); toast(id + ' cancelled'); return closeSheet(); }
+      if (!lines.length) { sheetDone = () => { if (setStatus(id, 'CANCELLED', { cancelledBy: 'counter' }, ['PENDING'])) toast(id + ' cancelled'); }; return closeSheet(); }
       sheetDone = () => {
         pull(); const cur = S.orders.find(x => x.id === id);
         if (!cur || cur.status !== 'PENDING') { toast(id + ' was already changed on another screen'); refresh(); return; }
@@ -1053,12 +1065,19 @@ function chime() {
 const sampleNote = () => S.orders.some(o => o.sample) ? '<p class="credit" style="margin-top:10px">Orders MT-101 to MT-106 are sample orders for this demo.</p>' : '';
 
 /* ================= kitchen ================= */
+function cookSum() {
+  const by = new Map(), open = S.orders.filter(o => ['APPROVED', 'PREPARING'].includes(o.status));
+  open.forEach(o => o.items.forEach(l => { if (l.done) return; const n = l.name + ([l.variant, l.choice].filter(Boolean).length ? ' (' + [l.variant, l.choice].filter(Boolean).join(', ') + ')' : ''), e = by.get(n) || { q: 0, t: new Set() }; e.q += l.qty; e.t.add(o.table.slice(1)); by.set(n, e); }));
+  if (!by.size) return '';
+  return `<div class="cooksum"><h2>To cook now</h2><ul>${[...by].sort((a, b) => b[1].q - a[1].q || a[0].localeCompare(b[0])).map(([n, e]) => `<li><b>${e.q}×</b><span>${esc(n)}<small>${e.t.size === 1 ? 'Table' : 'Tables'} ${[...e.t].sort((a, b) => a - b).join(', ')}</small></span></li>`).join('')}</ul></div>`;
+}
 function vKitchen() {
   const col = (title, list, acts, cls) => `<div class="col"><h2>${title}<span>${list.length}</span></h2>${list.length ? list.map(o => ocard(o, acts(o), cls)).join('') : '<p class="muted">Nothing here right now</p>'}</div>`;
   const by = s => S.orders.filter(o => o.status === s).sort((a, b) => a.created - b.created);
   return `<section class="staff wrap">
     <div class="staff-head"><div><h1>Kitchen</h1><p>New tickets appear here as soon as the counter confirms them. A chime plays when a ticket moves.</p></div>
       <div class="toolbar"><span class="clock" id="kclock">${timeOf(Date.now())}</span><button class="btn ghost" type="button" id="bigText" aria-pressed="${document.body.classList.contains('big')}">Large text</button></div></div>
+    ${cookSum()}
     <div class="board">
       ${col('New tickets', by('APPROVED'), o => `<button class="btn sun" type="button" data-act="cook:${o.id}">Start cooking</button><button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>`, 'new')}
       ${col('Cooking', by('PREPARING'), o => `<button class="btn" type="button" data-act="ready:${o.id}">Mark ready</button><button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>`)}
@@ -1123,9 +1142,10 @@ app.addEventListener('click', e => {
   if (f) { SF = f.dataset.sf; $$('[data-sf]').forEach(x => x.setAttribute('aria-pressed', x === f)); filterStock(); return; }
   const b = e.target.closest('[data-st]'); if (!b) return;
   const [id, k] = b.dataset.st.split(':');
-  const patch = { level: k }; if (k === 'out') patch.qty = (S.stock?.[id]?.qty != null) ? 0 : undefined; if (k === 'in' && S.stock?.[id]?.qty === 0) patch.qty = undefined;
+  const patch = { level: k }; if (k === 'out') patch.qty = (S.stock?.[id]?.qty != null) ? 0 : undefined; if (k !== 'out' && S.stock?.[id]?.qty === 0) patch.qty = undefined;
   setStock(id, patch);
-  toast((BY_ID[id]?.name || 'Dish') + ': ' + { in: 'in stock', low: 'running low', out: 'out of stock' }[k]);
+  const now = stockOf(id);
+  toast((BY_ID[id]?.name || 'Dish') + ': ' + (k === 'in' && now.lv === 'low' ? 'only ' + now.qty + ' left, so it still shows as low' : { in: 'in stock', low: 'running low', out: 'out of stock' }[k]));
   stockRow(id);
 });
 app.addEventListener('change', e => {
@@ -1190,7 +1210,7 @@ function vOwner() {
       ${speedPanel}
       <div class="panel"><h2>Most ordered today</h2><div class="bars">${top.map(([n, c]) => `<div class="bar"><span>${esc(n)}</span><b>${c}</b><span class="tr"><i data-w="${Math.round(c / max * 100)}"></i></span></div>`).join('') || '<p class="muted">No orders yet</p>'}</div></div>
       ${ratePanel}
-      <div class="panel"><h2>All orders · ${live} in progress</h2><div class="pills" role="group" aria-label="Show orders" style="margin:-4px 0 10px">${OFS.map(([k, l]) => `<button type="button" data-of="${k}" aria-pressed="${OF === k}">${l} (${day.filter(OFN[k]).length})</button>`).join('')}</div><label class="search" style="margin-bottom:10px">${ICON.search}<span class="sr">Find an order</span><input id="oq" type="search" placeholder="Order, table, name or phone" autocomplete="off" value="${esc(OQ)}"></label><p class="muted" id="oNone" hidden>No order matches that</p><div class="olist">${day.filter(OFN[OF]).reverse().map(o => `<div class="orow" data-n="${esc([o.id, 'table ' + o.table.slice(1), o.name, o.phone, (o.phone || '').replace(' ', '')].join(' ').toLowerCase())}"><b>${o.id}</b><span>Table ${o.table.slice(1)} · ${esc(o.name || '')} · ${o.items.reduce((a, l) => a + l.qty, 0)} items</span><span>${money(tot(o))}</span><span class="s">${timeOf(o.created)} · ${label[o.status]}${o.reason ? ' (' + esc(o.reason) + ')' : ''}${o.phone ? ' · ' + esc(o.phone) : ''}</span><span class="badge ${o.refunded ? 'ref' : owesRefund(o) ? 'due' : o.paid && !dueOf(o) ? 'paid' : CLOSED.includes(o.status) ? '' : 'due'}">${o.refunded ? 'Refunded' : owesRefund(o) ? 'Refund due' : o.paid && !dueOf(o) ? 'Paid' : ['REJECTED', 'CANCELLED'].includes(o.status) ? 'No charge' : 'Due'}</span>${(() => {
+      <div class="panel"><h2>All orders · ${live} in progress</h2><div class="pills" role="group" aria-label="Show orders" style="margin:-4px 0 10px">${OFS.map(([k, l]) => `<button type="button" data-of="${k}" aria-pressed="${OF === k}">${l} (${day.filter(OFN[k]).length})</button>`).join('')}</div><label class="search" style="margin-bottom:10px">${ICON.search}<span class="sr">Find an order</span><input id="oq" type="search" placeholder="Order, table, name or phone" autocomplete="off" value="${esc(OQ)}"></label><p class="muted" id="oNone" hidden>No order matches that</p><div class="olist">${day.filter(OFN[OF]).reverse().map(o => `<div class="orow" data-n="${esc([o.id, 'table ' + o.table.slice(1), o.name, o.phone, (o.phone || '').replace(' ', '')].join(' ').toLowerCase())}"><b>${o.id}</b><span>Table ${o.table.slice(1)} · ${esc(o.name || '')} · ${(n => n + (n === 1 ? ' item' : ' items'))(o.items.reduce((a, l) => a + l.qty, 0))}</span><span>${money(tot(o))}</span><span class="s">${timeOf(o.created)} · ${label[o.status]}${o.reason ? ' (' + esc(o.reason) + ')' : ''}${o.phone ? ' · ' + esc(o.phone) : ''}</span><span class="badge ${o.refunded ? 'ref' : owesRefund(o) ? 'due' : o.paid && !dueOf(o) ? 'paid' : CLOSED.includes(o.status) ? '' : 'due'}">${o.refunded ? 'Refunded' : owesRefund(o) ? 'Refund due' : o.paid && !dueOf(o) ? 'Paid' : ['REJECTED', 'CANCELLED'].includes(o.status) ? 'No charge' : 'Due'}</span>${(() => {
       const a = [];
       if (o.status === 'PENDING') a.push(`<button class="btn sun" type="button" data-act="approve:${o.id}">Approve</button>`, `<button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`);
       if (o.cancelReq && o.cancelReq.status === 'open' && o.status !== 'CANCELLED') a.push(`<button class="btn sun" type="button" data-act="okcancel:${o.id}">Approve cancel request</button>`, `<button class="btn ghost" type="button" data-act="nocancel:${o.id}">Decline</button>`);
