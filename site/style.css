@@ -291,8 +291,8 @@ body.ready #loader{opacity:0;visibility:hidden;transform:scale(1.04);pointer-eve
 .steps li::before{content:"";position:absolute;left:16px;top:30px;bottom:-2px;width:2px;background:var(--line)}
 .steps li:last-child::before{display:none}
 .steps li.done::before{background:var(--moss)}
-.steps .bub{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;background:var(--paper);transition:all .5s var(--ease);position:relative;z-index:1}
-.steps .bub svg{width:16px;stroke:#fff;stroke-width:3;fill:none;opacity:0;transform:scale(.4);transition:all .4s var(--spring)}
+.steps .bub{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;background:var(--paper);transition:.5s var(--ease);transition-property:background-color,color,border-color,box-shadow,transform,opacity;position:relative;z-index:1}
+.steps .bub svg{width:16px;stroke:#fff;stroke-width:3;fill:none;opacity:0;transform:scale(.4);transition:.4s var(--spring);transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .steps li.done .bub{background:var(--moss);border-color:var(--moss)}
 .steps li.done .bub svg{opacity:1;transform:none}
 .steps li.now .bub{border-color:var(--sun);box-shadow:0 0 0 6px color-mix(in srgb,var(--sun) 18%,transparent);animation:pulse 1.8s ease-in-out infinite}
@@ -370,7 +370,7 @@ section.staff{padding-top:24px;padding-bottom:80px}
 .qr b{display:block;margin-top:6px;font-family:var(--disp);font-stretch:115%}
 .qr small{color:var(--ink2)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
-.tabs button{border:1.5px solid var(--line);background:var(--paper);border-radius:999px;padding:8px 16px;font-weight:700;min-height:42px;transition:all .25s}
+.tabs button{border:1.5px solid var(--line);background:var(--paper);border-radius:999px;padding:8px 16px;font-weight:700;min-height:42px;transition:.25s;transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .tabs button.on{background:var(--btn);color:var(--btnInk);border-color:var(--btn)}
 
 .foot{background:var(--forest);color:#d9e2d2;padding:40px 0 120px;position:relative;overflow:hidden}
@@ -379,7 +379,7 @@ section.staff{padding-top:24px;padding-bottom:80px}
 .foot p{margin:0;font-size:14.5px}
 .foot .small{font-size:13px;opacity:.75;grid-column:1/-1}
 
-.toast{position:fixed;left:50%;top:76px;transform:translate(-50%,-30px);opacity:0;z-index:70;background:var(--forest);color:#f3ebdd;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14.5px;box-shadow:0 10px 30px rgb(20 42 29/.3);transition:all .45s var(--ease);pointer-events:none;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;top:76px;transform:translate(-50%,-30px);opacity:0;z-index:70;background:var(--forest);color:#f3ebdd;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14.5px;box-shadow:0 10px 30px rgb(20 42 29/.3);transition:.45s var(--ease);transition-property:background-color,color,border-color,box-shadow,transform,opacity;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
 .view{animation:viewIn .55s var(--ease) both}
@@ -471,9 +471,9 @@ mark{background:color-mix(in srgb,var(--sun) 28%,transparent);color:inherit;bord
 /* ---------- round 4 ---------- */
 .pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:10px}
 .pills::-webkit-scrollbar{display:none}
-.pills button{flex:none;border:1.5px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:999px;padding:6px 14px;font-weight:700;font-size:13.5px;min-height:36px;transition:all .3s var(--ease)}
+.pills button{flex:none;border:1.5px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:999px;padding:6px 14px;font-weight:700;font-size:13.5px;min-height:36px;transition:.3s var(--ease);transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .pills button[aria-pressed=true]{background:color-mix(in srgb,var(--sun) 14%,var(--paper));border-color:var(--sun);color:var(--sunk)}
-.fab{position:fixed;left:clamp(12px,4vw,40px);bottom:calc(92px + env(safe-area-inset-bottom));z-index:24;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:0 16px;min-height:46px;background:var(--paper);color:var(--ink);font-weight:800;box-shadow:0 8px 26px rgb(20 42 29/.22);transform:translateY(20px) scale(.9);opacity:0;pointer-events:none;transition:all .45s var(--ease)}
+.fab{position:fixed;left:clamp(12px,4vw,40px);bottom:calc(92px + env(safe-area-inset-bottom));z-index:24;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:0 16px;min-height:46px;background:var(--paper);color:var(--ink);font-weight:800;box-shadow:0 8px 26px rgb(20 42 29/.22);transform:translateY(20px) scale(.9);opacity:0;pointer-events:none;transition:.45s var(--ease);transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .fab.show{transform:none;opacity:1;pointer-events:auto}
 .fab svg{width:20px;stroke:var(--moss);stroke-width:2.4;stroke-linecap:round;fill:none}
 .cartbar[hidden]~.fab{bottom:calc(20px + env(safe-area-inset-bottom))}
@@ -552,7 +552,7 @@ body.big .ocard li i{min-width:32px}
 .mhead small{color:var(--ink2);flex:1}
 .mrow{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px dashed var(--line);font-size:14.5px;min-height:48px}
 .mrow>span:first-child{flex:1}
-.mini{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;min-height:36px;transition:all .2s}
+.mini{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;min-height:36px;transition:.2s;transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .mini:hover{border-color:var(--moss);color:var(--moss)}
 
 /* ---------- cancel requests and stock ---------- */
@@ -563,7 +563,7 @@ body.big .ocard li i{min-width:32px}
 .stockrow .nm{font-weight:700;font-size:15px;line-height:1.3}
 .stockrow .nm small{display:block;font-weight:500;color:var(--ink2);font-size:12.5px}
 .seg{display:inline-flex;background:var(--paper2);border-radius:999px;padding:3px;grid-column:1/-1;justify-self:start}
-.seg button{border:0;background:none;border-radius:999px;font-weight:800;font-size:13.5px;padding:0 14px;min-height:40px;color:var(--ink2);transition:all .25s var(--ease)}
+.seg button{border:0;background:none;border-radius:999px;font-weight:800;font-size:13.5px;padding:0 14px;min-height:40px;color:var(--ink2);transition:.25s var(--ease);transition-property:background-color,color,border-color,box-shadow,transform,opacity}
 .seg button.on[data-lv=in]{background:var(--moss);color:#fff}
 .seg button.on[data-lv=low]{background:#c98a3e;color:#fff}
 .seg button.on[data-lv=out]{background:var(--sunk);color:#fff}
@@ -716,3 +716,133 @@ body.big .ocard li i{min-width:32px}
 
 .orow>span:nth-child(3){text-align:right}.orow .badge{justify-self:end}
 input[type=search]::-webkit-search-cancel-button{filter:grayscale(1) sepia(.5);opacity:.6;cursor:pointer}
+
+/* round 19: pay after eating */
+.paynote{display:flex;gap:10px;align-items:center;margin:4px 0 14px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--sage) 22%,transparent);font-size:14.5px}
+.paynote svg{width:22px;flex:none;fill:none;stroke:var(--moss);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.billcard{display:grid;gap:12px;margin:0 0 18px;padding:18px;border-radius:18px;background:var(--forest);color:#f3ebdd}
+.billcard .bt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:700}.billcard .bt b{font:900 26px/1 var(--disp);font-stretch:112%}
+.billcard p{margin:0;font-size:14.5px;opacity:.9}.billcard .btn{width:100%}
+.billcard.sent{background:color-mix(in srgb,var(--sage) 30%,var(--paper));color:var(--ink)}
+.tb{align-content:start}
+.sheet-foot .btn{white-space:nowrap}@media(max-width:600px){.sheet-foot .btn:nth-child(n):nth-last-child(n+3),.sheet-foot .btn:nth-child(n+2):nth-last-child(2),.sheet-foot .btn:nth-child(n+3){padding-left:12px;padding-right:12px}}
+.askrow .toolbar{flex-wrap:nowrap}.askrow.wants{border:1.5px solid var(--sun)}
+@media(max-width:520px){.askrow .toolbar{grid-column:1/-1}.askrow .toolbar .btn{flex:1}}
+.tb.wants{border-color:var(--sun);background:color-mix(in srgb,var(--sun) 10%,var(--paper))}.tb.wants span{color:var(--sunk)}
+/* moving things rest when they are off screen, and phones skip the costly blurs */
+.hero.away *{animation-play-state:paused!important}
+@media(max-width:700px){.chip,.topbar{backdrop-filter:none;-webkit-backdrop-filter:none}.topbar{background:var(--bg)}}
+/* continuous corners (generated by reading the radii above): browsers without corner-shape keep the plain rounded ones */
+@supports(corner-shape:squircle){
+:focus-visible{border-radius:15px;corner-shape:squircle}
+.ld-shadow{border-radius:50%;corner-shape:round}
+.ld-name small{border-radius:6px;corner-shape:round}
+.ld-dots i{border-radius:50%;corner-shape:round}
+.views{border-radius:999px;corner-shape:round}
+.views a{border-radius:999px;corner-shape:round}
+.views-pill{border-radius:999px;corner-shape:round}
+.chip{border-radius:999px;corner-shape:round}
+.chip.veg::before{border-radius:2px;corner-shape:round}
+.btn{border-radius:999px;corner-shape:round}
+.sun-disc{border-radius:50%;corner-shape:round}
+.lights i{border-radius:50%;corner-shape:round}
+.arch .ph{border-radius:999px 999px 16px 16px;corner-shape:round}
+.arch .ph::after{border-radius:0;corner-shape:squircle}
+.tablebar{border-radius:var(--r);corner-shape:round}
+.tablebar::after{border-radius:50%;corner-shape:round}
+.search{border-radius:999px;corner-shape:round}
+.cats button{border-radius:999px;corner-shape:round}
+.cats .ind{border-radius:999px;corner-shape:round}
+.special .cat{border-radius:var(--r);corner-shape:round}
+.special .cat::before{border-radius:50%;corner-shape:round}
+.row{border-radius:17px;corner-shape:squircle}
+.row .vm{border-radius:3px;corner-shape:round}
+.row .vm::after{border-radius:50%;corner-shape:round}
+.tag{border-radius:999px;corner-shape:round}
+.add{border-radius:999px;corner-shape:round}
+.step{border-radius:999px;corner-shape:round}
+.emc button{border-radius:999px;corner-shape:round}
+.cartbar button{border-radius:29px;corner-shape:squircle}
+.cb-count{border-radius:20px;corner-shape:squircle}
+.fly{border-radius:50%;corner-shape:round}
+.sheet-panel{border-radius:38px 38px 0 0;corner-shape:squircle}
+@media (min-width: 760px){.sheet-panel{border-radius:38px;corner-shape:squircle}}
+.sheet-grip{border-radius:13px;corner-shape:squircle}
+.icon-btn{border-radius:50%;corner-shape:round}
+.opt{border-radius:20px;corner-shape:squircle}
+.opt .dot{border-radius:50%;corner-shape:round}
+.field textarea,.field input{border-radius:20px;corner-shape:squircle}
+.qty{border-radius:999px;corner-shape:round}
+.tables button{border-radius:23px 23px 17px 17px;corner-shape:squircle}
+.sum{border-radius:20px;corner-shape:squircle}
+.ticket{border-radius:38px;corner-shape:squircle}
+.steps .bub{border-radius:50%;corner-shape:round}
+.steps li.now .bub::after{border-radius:50%;corner-shape:round}
+.demo-hint{border-radius:20px;corner-shape:squircle}
+.col{border-radius:32px;corner-shape:squircle}
+.col h2 span{border-radius:999px;corner-shape:round}
+.ocard{border-radius:23px;corner-shape:squircle}
+.ocard .note{border-radius:15px;corner-shape:squircle}
+.badge{border-radius:999px;corner-shape:round}
+.kpi{border-radius:32px;corner-shape:squircle}
+.panel{border-radius:32px;corner-shape:squircle}
+.bar .tr{border-radius:13px;corner-shape:squircle}
+.bar .tr i{border-radius:13px;corner-shape:squircle}
+.orow{border-radius:20px;corner-shape:squircle}
+.sw span{border-radius:99px;corner-shape:round}
+.sw span::after{border-radius:50%;corner-shape:round}
+.qr{border-radius:26px 26px 17px 17px;corner-shape:squircle}
+.qr canvas,.qr img{border-radius:15px;corner-shape:squircle}
+.tabs button{border-radius:999px;corner-shape:round}
+.toast{border-radius:999px;corner-shape:round}
+.rip{border-radius:50%;corner-shape:round}
+mark{border-radius:4px;corner-shape:round}
+.grp > h2 .gi{border-radius:50%;corner-shape:round}
+.ask{border-radius:23px;corner-shape:squircle}
+.askrow{border-radius:23px;corner-shape:squircle}
+.pulse-dot{border-radius:50%;corner-shape:round}
+.views .logout{border-radius:999px;corner-shape:round}
+.lcard{border-radius:41px;corner-shape:squircle}
+.ltop .lock{border-radius:23px;corner-shape:squircle}
+.demoacc{border-radius:23px;corner-shape:squircle}
+.demoacc button{border-radius:17px;corner-shape:squircle}
+.pills button{border-radius:999px;corner-shape:round}
+.fab{border-radius:999px;corner-shape:round}
+.livepill{border-radius:999px;corner-shape:round}
+.hcol i{border-radius:15px 15px 6px 6px;corner-shape:squircle}
+.strip div{border-radius:26px;corner-shape:squircle}
+.ocard li[data-tick]{border-radius:15px;corner-shape:squircle}
+.split-top i{border-radius:4px;corner-shape:round}
+.split-bar{border-radius:13px;corner-shape:squircle}
+.split-bar i{border-radius:13px 0 0 13px;corner-shape:squircle}
+.field select{border-radius:20px;corner-shape:squircle}
+.mini{border-radius:999px;corner-shape:round}
+.creq{border-radius:17px;corner-shape:squircle}
+.seg{border-radius:999px;corner-shape:round}
+.seg button{border-radius:999px;corner-shape:round}
+.cnt input{border-radius:17px;corner-shape:squircle}
+.stockrow .lvl{border-radius:999px;corner-shape:round}
+.age{border-radius:13px;corner-shape:squircle}
+.age i{border-radius:13px;corner-shape:squircle}
+.sumtxt{border-radius:20px;corner-shape:squircle}
+.spdbar{border-radius:13px;corner-shape:squircle}
+.spdbar i{border-radius:13px;corner-shape:squircle}
+.srow{border-radius:23px;corner-shape:squircle}
+.sav{border-radius:50%;corner-shape:round}
+.srow b em{border-radius:999px;corner-shape:round}
+.scr i{border-radius:999px;corner-shape:round}
+.special .cat h3 small{border-radius:999px;corner-shape:round}
+.allsec{border-radius:50%;corner-shape:round}
+.toast .undo{border-radius:999px;corner-shape:round}
+.lnote input{border-radius:17px;corner-shape:squircle}
+.tb{border-radius:23px;corner-shape:squircle}
+.eta{border-radius:20px;corner-shape:squircle}
+.splitb{border-radius:20px;corner-shape:squircle}
+.rate{border-radius:26px;corner-shape:squircle}
+.stars button{border-radius:50%;corner-shape:round}
+.say input{border-radius:17px;corner-shape:squircle}
+.rlist > div{border-radius:20px;corner-shape:squircle}
+@media (max-width: 600px){.kpi{border-radius:26px;corner-shape:squircle}}
+.paynote{border-radius:20px;corner-shape:squircle}
+.billcard{border-radius:26px;corner-shape:squircle}
+}

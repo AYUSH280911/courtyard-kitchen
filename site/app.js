@@ -16,6 +16,8 @@ const backOf = o => o.paid && !o.refunded && !CLOSED.includes(o.status) ? Math.m
 /* what the guest really paid, which is what a refund gives back */
 const tookOf = o => o.paid ? o.paidAmt ?? orderTotal(o) : 0;
 const owesRefund = o => o.paid && !o.refunded && CLOSED.includes(o.status);
+const paidHow = o => o.pay === 'cash' ? 'Paid in cash' : 'Paid by QR';
+const BILL = 'Bring the bill', wantsBill = t => (S.asks || []).some(a => a.table === t && a.what === BILL);
 /* the restaurant's day runs from 4 am, so a late dinner still counts as today */
 const dayStart = () => { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return d.setHours(4, 0, 0, 0); };
 const isToday = o => o.sample || o.created >= dayStart();
@@ -33,6 +35,10 @@ const ICON = {
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg>',
   bill: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M11 12h10M17 8l4 4-4 4"/></svg>',
+  table: '<svg viewBox="0 0 24 24"><path d="M3 9h18M5 9v11M19 9v11M9 4l1.5 2M14 3v3"/></svg>',
+  spoon: '<svg viewBox="0 0 24 24"><path d="M8 3v7a2 2 0 01-4 0V3M6 12v9M17 3c-2.5 0-3.5 2.5-3.5 5s1 4 3.5 4 3.5-1.5 3.5-4S19.5 3 17 3zM17 12v9"/></svg>',
+  tissue: '<svg viewBox="0 0 24 24"><path d="M3 11h18v9H3zM8 11c0-3 3-3 3-7 3 1 5 3 5 7"/></svg>',
+  pack: '<svg viewBox="0 0 24 24"><path d="M5 9h14l-1 12H6zM9 9V6a3 3 0 016 0v3"/></svg>',
   drop: '<svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg>',
 };
 const PALM = '<svg viewBox="0 0 220 200" aria-hidden="true"><g>' +
@@ -100,7 +106,7 @@ const TABLES = window.CK_TABLES.map(([id, area]) => ({ id, n: +id.slice(1), area
 /* ================= store (one browser, shared across tabs) ================= */
 const KEY = 'ck-courtyard-demo-v2';
 let S;
-const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'guest', 'cartNote', 'pay', 'epoch'];
+const GKEY = KEY + '-guest', GUEST = ['cart', 'table', 'mine', 'last', 'qr', 'guest', 'cartNote', 'epoch'];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null } };
 const loadGuest = () => { for (const st of ['sessionStorage', 'localStorage']) try { const g = JSON.parse(window[st].getItem(GKEY)); if (g) return g; } catch {} return null; };
 let guestSig = '';
@@ -118,13 +124,13 @@ function seed() {
     items: items.map(([nm, q, v]) => { const it = ITEMS.find(x => x.name === nm); const vv = v && it.variants ? it.variants.find(x => x.label === v) : null; return { id: it.id, name: it.name, qty: q, variant: vv ? vv.label : '', choice: '', price: vv ? vv.price : it.price, note: '' }; }),
   });
   const st = {
-    seq: 106, out: {}, table: null, cart: [], mine: [], asks: [{ id: 1, table: 'T4', what: 'Bring the bill', at: now - 2 * m, sample: true }],
+    seq: 106, out: {}, table: null, cart: [], mine: [], asks: [{ id: 1, table: 'T4', what: 'Bring a water bottle', at: now - 2 * m, sample: true }],
     orders: [
       mk('MT-101', 'T7', 96, 'SERVED', 'cash', true, [['Dahi ke Sholay', 1], ['Paneer Tikka', 1], ['Butter Naan', 4], ['Dal Makhani', 1]]),
-      mk('MT-102', 'T2', 71, 'SERVED', 'online', true, [['Veg Hyderabadi Biryani', 2], ['Boondi Raita', 2], ['Virgin Mojito', 2]]),
+      mk('MT-102', 'T2', 71, 'SERVED', 'qr', true, [['Veg Hyderabadi Biryani', 2], ['Boondi Raita', 2], ['Virgin Mojito', 2]]),
       mk('MT-103', 'T10', 42, 'SERVED', 'cash', true, [['Corn Crispy / Chilly', 1], ['Hakka Noodles', 1], ['Veg Manchow Soup', 2], ['Oreo Shake', 2, 'Thick']]),
       mk('MT-104', 'T4', 18, 'READY', 'cash', false, [['Paneer Butter Masala', 1], ['Garlic Naan', 3], ['Jeera Rice', 1, 'Full']]),
-      mk('MT-105', 'T8', 9, 'PREPARING', 'online', true, [['Paneer Lawabdar', 1], ['Lachha Paratha', 2], ['Fresh Lime', 2, 'Soda']], 'Less spicy please'),
+      mk('MT-105', 'T8', 9, 'PREPARING', 'qr', true, [['Paneer Lawabdar', 1], ['Lachha Paratha', 2], ['Fresh Lime', 2, 'Soda']], 'Less spicy please'),
       mk('MT-106', 'T11', 3, 'PENDING', 'cash', false, [['Sizzling Brownie with Ice-cream', 1], ['Kiwi Delight', 2]]),
     ],
   };
@@ -150,7 +156,7 @@ const bc = 'BroadcastChannel' in window ? new BroadcastChannel(KEY) : null;
 function pull() { const f = load(); if (!f) return; for (const k of ['orders', 'seq', 'out', 'edits', 'stock', 'asks', 'resetAt']) S[k] = f[k]; }
 function commit(msg) { save(); bc?.postMessage(msg || 'sync'); renderCartbar(); refresh(); }
 function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUEST.map(k => [k, S[k]]));
-  const before = new Set(S.orders.flatMap(o => [o.id + o.status, o.cancelReq ? o.id + 'REQ' + o.cancelReq.at : '', o.cancelReq && o.cancelReq.status === 'declined' ? o.id + 'DEC' : '']));
+  const before = new Set(S.orders.flatMap(o => [o.id + o.status, o.cancelReq ? o.id + 'REQ' + o.cancelReq.at : '', o.cancelReq && o.cancelReq.status === 'declined' ? o.id + 'DEC' : '', o.paid ? o.id + 'PAID' : '']));
   const askedBefore = new Set((S.asks || []).map(a => a.id));
   S = Object.assign(n, keep); checkEpoch();
   if (view === 'counter' && canSee('counter')) (S.asks || []).filter(a => !askedBefore.has(a.id)).forEach(a => { chime(); toast('Table ' + a.table.slice(1) + ': ' + a.what.toLowerCase()); });
@@ -163,6 +169,7 @@ function sync() { const n = load(); if (n) { const keep = Object.fromEntries(GUE
   if (ALLOW[view] && canSee(view)) reqNew.forEach(o => { chime(); toast('Table ' + o.table.slice(1) + ' asked to cancel ' + o.id); });
   const mine = S.orders.find(o => o.id === S.last);
   if (mine && mine.cancelReq && mine.cancelReq.status === 'declined' && !before.has(mine.id + 'DEC') && (view === 'menu' || view === 'track')) toast('The restaurant could not cancel your order');
+  if (mine && mine.paid && !CLOSED.includes(mine.status) && !before.has(mine.id + 'PAID') && (view === 'menu' || view === 'track')) toast('Payment received. Thank you!');
   const mineNow = fresh.find(o => o.id === S.last);
   if (mineNow && (view === 'menu' || view === 'track')) { const f = FLOW.find(x => x[0] === mineNow.status); toast(f ? 'Your order: ' + f[1].toLowerCase() : 'Your order was updated'); try { navigator.vibrate && navigator.vibrate([10, 40, 10]); } catch {} if (mineNow.status === 'SERVED') setTimeout(confetti, 300); }
   if (view === 'kitchen' && canSee('kitchen')) fresh.filter(o => o.status === 'CANCELLED').forEach(o => toast('Table ' + o.table.slice(1) + ' order was cancelled'));
@@ -552,7 +559,7 @@ function vMenu() {
     <div class="wrap">
       <div><h3>Mitahara : The Courtyard Kitchen</h3><p>Takshshila Park &amp; Resorts, Madhin Chowk, NH 30, Jagdalpur, Chhattisgarh 494001</p></div>
       <div><h3>Hours</h3><p>Opens 11:30 AM every day. Thali is parcel only.</p></div>
-      <div><h3>How ordering works</h3><p>Order from your table, the counter confirms it, the kitchen cooks it, and you pay at the counter or online.</p></div>
+      <div><h3>How ordering works</h3><p>Order from your table, the counter confirms it, the kitchen cooks it, and you pay after eating: ask for the bill, then pay cash or scan the waiter's QR.</p></div>
       <p class="small"><b>Demo only, made by Ayush.</b> Courtyard Kitchen is a sample QR table-ordering system made to show Mitahara. It is not the restaurant's official website, and it takes no real orders or payments. Prices are from the restaurant's menu photos, Sep 2024.</p>
     </div>
   </footer>`;
@@ -561,6 +568,7 @@ after.menu = () => {
   // reveal on scroll
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   $$('.reveal').forEach(el => io.observe(el));
+  new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('away', !e.isIntersecting))).observe($('.hero'));
   // scroll spy
   const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !jumping) setCat(e.target.id); }), { rootMargin: '-45% 0px -50% 0px' });
   $$('.grp').forEach(g => spy.observe(g));
@@ -717,17 +725,15 @@ function drawCart() {
 function cartSheet() {
   if (!S.cart.length) { closeSheet(); return; }
   noteKey = null; rekey(); save();
-  const tb = curTable(), pay = S.pay || 'cash';
+  const tb = curTable();
   const html = `<h2 id="sheetTitle">Your order</h2><p class="sub">${tb ? 'Table ' + tb.n + ' · ' + esc(tb.area) : 'No table chosen yet'}</p>
     <div class="lines">${S.cart.map(lineHTML).join('')}</div>
     <div class="guest2"><div class="field"><label for="gName">Your name</label><input id="gName" autocomplete="name" maxlength="40" required placeholder="Name for the order" value="${esc(S.guest?.name || '')}"><span class="err" id="eName"></span></div>
     <div class="field"><label for="gPhone">Mobile number</label><input id="gPhone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="18" required placeholder="10-digit mobile" value="${esc(S.guest?.phone || '')}"><span class="err" id="ePhone"></span></div></div>
     <div class="field"><label for="oNote">Note for the whole order</label><textarea id="oNote" rows="2" maxlength="160" placeholder="Serve the starters first…">${esc(S.cartNote || '')}</textarea></div>
-    <div class="field"><b class="flabel" id="payL">How will you pay?</b><div class="pay opts" style="margin:0" role="radiogroup" aria-labelledby="payL">
-      <label class="opt"><span style="display:flex;gap:12px;align-items:center"><input type="radio" name="p" value="cash" ${pay === 'cash' ? 'checked' : ''}><span class="dot"></span><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM7 12h.01M17 12h.01"/><circle cx="12" cy="12" r="2.5"/></svg>Cash at counter</span></span></label>
-      <label class="opt"><span style="display:flex;gap:12px;align-items:center"><input type="radio" name="p" value="online" ${pay === 'online' ? 'checked' : ''}><span class="dot"></span><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v18H8zM11 18h2"/></svg>Pay online</span></span></label></div></div>
+    <p class="paynote">${ICON.bill}<span>Pay after you eat: cash at the counter, or scan the QR the waiter brings.</span></p>
     <p class="err" id="stockErr" role="alert"></p>
-    <div class="sum"><div><span id="sumN">Items (${cartCount()})</span><span id="sumA">${money(cartTotal())}</span></div><div class="tot"><span>To pay</span><span id="sumT">${money(cartTotal())}</span></div></div>
+    <div class="sum"><div><span id="sumN">Items (${cartCount()})</span><span id="sumA">${money(cartTotal())}</span></div><div class="tot"><span>To pay after eating</span><span id="sumT">${money(cartTotal())}</span></div></div>
     <div class="sheet-foot"><button class="btn sun" type="button" id="place">${placeLabel()}</button></div>`;
   const PH = /^[6-9]\d{9}$/;
   openSheet(html, b => {
@@ -735,7 +741,6 @@ function cartSheet() {
       if (e.target.id === 'gName' || e.target.id === 'gPhone') { S.guest = { name: $('#gName').value, phone: $('#gPhone').value }; e.target.removeAttribute('aria-invalid'); $(e.target.id === 'gName' ? '#eName' : '#ePhone').textContent = ''; }
       if (e.target.id === 'oNote') S.cartNote = e.target.value;
       if (e.target.dataset.ln) { const l = S.cart.find(x => x.key === e.target.dataset.ln); if (l) l.note = e.target.value; }
-      if (e.target.name === 'p') S.pay = e.target.value;
       save();
     });
     const noteDone = () => { noteKey = null; rekey(); save(); drawCart(); };
@@ -759,15 +764,15 @@ function cartSheet() {
       const bad = $('#sheetBody [aria-invalid]'); if (bad) { bad.focus(); bad.closest('.field').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 300 }); return; }
       S.guest = { name: nm, phone: ph.slice(0, 5) + ' ' + ph.slice(5) };
       rekey();
-      placeOrder($('input[name=p]:checked').value, $('#oNote').value.trim());
+      placeOrder($('#oNote').value.trim());
     });
   });
 }
-function placeOrder(pay, note) {
+function placeOrder(note) {
   pull();
   const id = 'MT-' + (++S.seq);
   const t = TABLES.find(x => x.id === S.table);
-  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'PENDING', pay, paid: pay === 'online', ...(pay === 'online' ? { paidAmt: cartTotal() } : {}), note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })) });
+  S.orders.push({ id, table: S.table, area: t.area, created: Date.now(), status: 'PENDING', pay: '', paid: false, note, name: S.guest.name, phone: S.guest.phone, items: S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })) });
   useStock(S.cart, 1);
   S.mine.push(id); S.last = id; S.cart = []; S.cartNote = '';
   sheetDone = () => { location.hash = 'track'; toast('Order ' + id + ' placed'); setTimeout(confetti, 250); };
@@ -815,14 +820,14 @@ function vTrack() {
   const tot = o.items.reduce((a, l) => a + l.qty * l.price, 0);
   return `<section class="track wrap">${switcher}<div class="ticket" data-order="${o.id}">
     <div class="ticket-top"><i class="tprog" style="--p:${rej ? 0 : Math.max(.08, r / (FLOW.length - 1))}"></i><h1>${canc ? 'Order cancelled' : rej ? 'Order not accepted' : o.status === 'SERVED' ? 'Enjoy your meal' : 'Order ' + o.id}</h1><p>${o.name ? esc(o.name) + ' · ' : ''}Table ${o.table.slice(1)} · ${esc(o.area)} · placed ${timeOf(o.created)}</p>${HILLS(true)}</div>
-    <div class="ticket-body">${etaHTML(o)}${rateHTML(o)}
+    <div class="ticket-body">${etaHTML(o)}${billHTML(o)}${rateHTML(o)}
       <ol class="steps">${FLOW.map((f, i) => `<li class="${rej ? (i === 0 ? 'no' : '') : i < r || (i === r && o.status === 'SERVED') ? 'done' : i === r ? 'now' : ''}${lastRank[o.id] !== undefined && lastRank[o.id] !== r && (i === r || i === r - 1) ? ' just' : ''}"><span class="bub">${ICON.check}</span><span><b>${f[1]}</b><small>${rej && i === 0 ? (canc ? (o.cancelledBy === 'guest' ? 'You cancelled this order.' : 'The restaurant cancelled this order. Please ask the staff.') : 'The counter could not take this order. ' + (o.reason ? 'Reason: ' + esc(o.reason) : 'Please ask the staff.')) : f[2]}</small></span></li>`).join('')}</ol>
       ${o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status) && ACTIVE.includes(o.status) ? `<div class="creq" role="status">${o.cancelReq.status === 'open' ? 'You asked to cancel. The restaurant will reply here.' : o.cancelReq.status === 'declined' ? 'The restaurant could not cancel this order because your food is already being made.' : ''}</div>` : ''}
       <div class="receipt">${o.items.map(l => `<div class="r"><span>${l.qty} × ${esc(l.name)}${l.variant || l.choice || l.note ? ` <small style="color:var(--ink2)">(${esc([l.variant, l.choice, l.note].filter(Boolean).join(', '))})</small>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
         ${o.note ? `<div class="r rnote"><span>Note: ${esc(o.note)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
-        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more at the counter' : o.paid ? (o.pay === 'online' ? 'Paid online' : 'Paid at counter') : rej ? 'Nothing to pay' : 'Pay at counter'}</span></div></div>${rej ? '' : splitHTML(tot)}
+        <div class="r"><span>Payment</span><span class="badge ${o.refunded ? 'ref' : o.paid && !rej && !dueOf(o) ? 'paid' : 'due'}">${o.refunded ? 'Refunded' : o.paid && rej ? 'Refund at the counter' : o.paid && dueOf(o) ? money(dueOf(o)) + ' more to pay' : o.paid ? paidHow(o) : rej ? 'Nothing to pay' : o.status === 'SERVED' ? 'To pay' : 'Pay after eating'}</span></div></div>${rej ? '' : splitHTML(tot)}
       <div class="toolbar" style="margin-top:16px"><a class="btn" href="#menu">Order more</a><button class="btn ghost" type="button" id="again">Add the same again</button>${['PENDING', 'APPROVED'].includes(o.status) ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel order</button>` : ['PREPARING', 'READY'].includes(o.status) && !(o.cancelReq && ['open', 'declined'].includes(o.cancelReq.status)) ? `<button class="btn ghost" type="button" data-act="askcancel:${o.id}">Ask to cancel</button>` : ''}${!rej && o.status !== 'SERVED' ? '<button class="btn ghost" type="button" id="autoplay">Play (demo)</button>' : ''}</div>
-      <div class="asks"><button type="button" class="ask" data-ask="Call staff to the table">${ICON.bell}<span>Call staff</span></button><button type="button" class="ask" data-ask="Bring the bill">${ICON.bill}<span>Ask for the bill</span></button><button type="button" class="ask" data-ask="Bring water">${ICON.drop}<span>Water please</span></button></div>
+      <div class="asks">${ASKS.map(([w, l, i]) => `<button type="button" class="ask" data-ask="${w}">${ICON[i]}<span>${l}</span></button>`).join('')}</div>
       <p class="demo-hint">This updates live as the counter and kitchen move your order along. In this demo, press Play to see it run.</p>
     </div></div></section>`;
 }
@@ -836,6 +841,14 @@ function etaHTML(o) {
 function splitHTML(tot) {
   return `<div class="splitb"><span><b>Split the bill</b><small aria-live="polite">${SPLIT > 1 ? money(Math.ceil(tot / SPLIT)) + ' each for ' + SPLIT + ' people' + (tot % SPLIT ? ', rounded up' : '') : 'Choose how many people are paying'}</small></span>
     <span class="qty"><button type="button" id="spM" data-sp="-1" aria-label="One person less" ${SPLIT < 2 ? 'disabled' : ''}>−</button><b>${SPLIT}</b><button type="button" id="spP" data-sp="1" aria-label="One person more" ${SPLIT > 19 ? 'disabled' : ''}>+</button></span></div>`;
+}
+const ASKS = [['Call staff to the table', 'Call waiter', 'bell'], ['Bring a water bottle', 'Water bottle', 'drop'], ['Clean the table', 'Clean table', 'table'], ['Bring plates and spoons', 'Plates, spoons', 'spoon'], ['Bring tissues', 'Tissues', 'tissue'], ['Pack the leftovers', 'Pack leftovers', 'pack']];
+/* once the food is served the guest can ask for the bill; the counter gets the message and takes the money */
+function billHTML(o) {
+  if (o.status !== 'SERVED' || !dueOf(o)) return '';
+  const due = S.orders.filter(x => S.mine.includes(x.id) && x.table === o.table && x.status !== 'PENDING').reduce((a, x) => a + dueOf(x), 0);
+  return wantsBill(o.table) ? `<div class="billcard sent" role="status"><div class="bt"><span>Your bill is on its way</span><b>${money(due)}</b></div><p>Pay cash at the counter, or scan the QR the waiter brings to your table.</p></div>`
+    : `<div class="billcard"><div class="bt"><span>Finished eating?</span><b>${money(due)}</b></div><button class="btn sun" type="button" data-ask="${BILL}">Ask for the bill</button><p>We tell the counter. Then pay cash there, or scan the QR the waiter brings.</p></div>`;
 }
 function rateHTML(o) {
   if (o.status !== 'SERVED') return '';
@@ -870,7 +883,7 @@ after.track = () => {
       const o = S.orders.find(x => x.id === S.last); if (!o) return clearInterval(auto);
       const r = rank(o.status); if (r < 0 || r >= FLOW.length - 1) return clearInterval(auto);
       const nx = FLOW[r + 1][0];
-      setStatus(o.id, nx, nx === 'SERVED' && !o.paid ? { paid: true, paidAmt: orderTotal(o) } : {});
+      setStatus(o.id, nx);
       if (nx === 'SERVED') { clearInterval(auto); setTimeout(confetti, 300); }
     }, 2200);
   });
@@ -929,7 +942,8 @@ app.addEventListener('click', e => {
     cook: () => { if (setStatus(id, 'PREPARING', {}, ['APPROVED'])) toast(id + ' is cooking'); },
     ready: () => { if (setStatus(id, 'READY', {}, ['PREPARING'])) { toast(id + ' is ready'); chime(); } },
     served: () => { if (setStatus(id, 'SERVED', {}, ['READY'])) toast(id + ' served'); },
-    paid: () => takeCash(id),
+    paid: () => takePay(id, 'cash'),
+    paidqr: () => takePay(id, 'qr'),
     giveback: () => { const o = S.orders.find(x => x.id === id); if (!o) return; setStatus(id, null, { paidAmt: orderTotal(o) }); toast('Difference given back for ' + id); },
   };
   map[act] && map[act]();
@@ -955,16 +969,20 @@ function armed(b) {
   setTimeout(() => { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.textContent = t; b.classList.remove('arm'); } }, 3500);
   return false;
 }
-function takeCash(id) {
+/* a paid table no longer needs its bill */
+function billDone(t) { if (!tableOrders(t).some(o => o.status !== 'PENDING' && dueOf(o) > 0)) S.asks = (S.asks || []).filter(a => a.table !== t || a.what !== BILL); }
+function takePay(id, how) {
   pull(); const o = S.orders.find(x => x.id === id); if (!o) return;
   if (!dueOf(o)) { toast('Nothing left to pay on ' + id); refresh(); return; }
-  setStatus(id, null, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now() }); toast('Cash received for ' + id);
+  Object.assign(o, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now(), pay: how }); billDone(o.table); commit();
+  toast((how === 'cash' ? 'Cash' : 'QR payment') + ' received for ' + id);
 }
 /* a table's open orders: still being made, or not fully paid */
 const tableOrders = t => S.orders.filter(o => o.table === t && (ACTIVE.includes(o.status) || dueOf(o) > 0));
 function tableState(t) {
   const l = tableOrders(t); if (!l.length) return ['free', 'Free'];
   const has = s => l.some(o => o.status === s);
+  if (wantsBill(t)) return ['wants', 'Wants the bill'];
   return has('PENDING') ? ['wait', 'New order'] : has('READY') ? ['ready', 'Food ready'] : has('APPROVED') || has('PREPARING') ? ['cook', 'Cooking'] : ['pay', 'To pay'];
 }
 function tableBill(t) {
@@ -977,10 +995,11 @@ function tableBill(t) {
     <div class="sum"><div><span>All orders</span><span>${money(total)}</span></div><div><span>Already paid</span><span>${money(total - left)}</span></div><div class="tot"><span>To pay</span><span>${money(left)}</span></div></div>
     ${wait ? `<p class="credit">${wait === 1 ? 'One order is' : wait + ' orders are'} still waiting to be confirmed, so ${wait === 1 ? 'it is' : 'they are'} not collected yet.</p>` : ''}
     <p class="credit">A demo bill, not a tax invoice.</p></div>
-    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${due ? `<button class="btn" type="button" id="tbPaid">Cash received · ${money(due)}</button>` : ''}</div>`,
+    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${due ? `<button class="btn ghost" type="button" id="tbQr">QR · ${money(due)}</button><button class="btn" type="button" id="tbPaid">Cash · ${money(due)}</button>` : ''}</div>`,
   b => b.addEventListener('click', e => {
-    if (!e.target.closest('#tbPaid') || !sheetOpen()) return;
-    sheetDone = () => { pull(); let got = 0; take.forEach(({ id }) => { const o = S.orders.find(x => x.id === id), d = o ? dueOf(o) : 0; if (!d) return; got += d; Object.assign(o, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now() }); }); commit(); toast(got ? money(got) + ' received for table ' + n : 'Nothing left to pay'); };
+    if (!e.target.closest('#tbPaid, #tbQr') || !sheetOpen()) return;
+    const how = e.target.closest('#tbQr') ? 'qr' : 'cash';
+    sheetDone = () => { pull(); let got = 0; take.forEach(({ id }) => { const o = S.orders.find(x => x.id === id), d = o ? dueOf(o) : 0; if (!d) return; got += d; Object.assign(o, { paid: true, paidAmt: orderTotal(o), paidAt: Date.now(), pay: how }); }); billDone(t); commit(); toast(got ? money(got) + (how === 'cash' ? ' cash' : ' by QR') + ' received for table ' + n : 'Nothing left to pay'); };
     closeSheet();
   }));
 }
@@ -992,10 +1011,10 @@ function billSheet(id) {
   openSheet(`<div class="bill"><h2 id="sheetTitle">Mitahara · Bill</h2><p class="sub">${o.id} · Table ${o.table.slice(1)} · ${esc(o.name || '')} · ${timeOf(o.created)}</p>
     <div class="receipt">${o.items.map(l => `<div class="r"><span>${l.qty} × ${esc(l.name)}${l.variant ? ' (' + esc(l.variant) + ')' : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
     <div class="r tot"><span>Total</span><span>${money(tot)}</span></div>
-    <div class="r"><span>Payment</span><span class="badge ${o.paid && !dueOf(o) ? 'paid' : 'due'}">${o.paid && dueOf(o) ? money(dueOf(o)) + ' still due' : o.paid ? (o.pay === 'online' ? 'Paid online' : 'Paid in cash') : 'Not paid yet'}</span></div></div>
+    <div class="r"><span>Payment</span><span class="badge ${o.paid && !dueOf(o) ? 'paid' : 'due'}">${o.paid && dueOf(o) ? money(dueOf(o)) + ' still due' : o.paid ? paidHow(o) : 'Not paid yet'}</span></div></div>
     <p class="credit">Prices as on the restaurant's menu. A demo bill, not a tax invoice.</p></div>
-    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${dueOf(o) ? `<button class="btn" type="button" id="billPaid">Cash received · ${money(dueOf(o))}</button>` : ''}</div>`,
-  b => b.addEventListener('click', e => { if (e.target.closest('#billPaid')) { sheetDone = () => takeCash(id); closeSheet(); } }));
+    <div class="sheet-foot"><button class="btn ghost" type="button" data-print>Print</button>${dueOf(o) ? `<button class="btn ghost" type="button" id="billQr">QR · ${money(dueOf(o))}</button><button class="btn" type="button" id="billPaid">Cash · ${money(dueOf(o))}</button>` : ''}</div>`,
+  b => b.addEventListener('click', e => { if (e.target.closest('#billPaid, #billQr') && sheetOpen()) { const how = e.target.closest('#billQr') ? 'qr' : 'cash'; sheetDone = () => takePay(id, how); closeSheet(); } }));
 }
 function editOrder(id) {
   const o = S.orders.find(x => x.id === id); if (!o || o.status !== 'PENDING') return toast('Only orders waiting at the counter can be edited');
@@ -1051,14 +1070,14 @@ function vCounter() {
   const due = S.orders.filter(o => o.status !== 'PENDING' && dueOf(o) > 0), back = S.orders.filter(o => o.status !== 'PENDING' && backOf(o) > 0);
   const dueSum = due.reduce((a, o) => a + dueOf(o), 0);
   return `<section class="staff wrap">
-    <div class="staff-head"><div><h1>Counter</h1><p>Confirm new orders and take cash. Online orders arrive already paid.</p></div></div>
-    <div class="strip"><div><small>Waiting to confirm</small><b>${pend.length}</b></div><div><small>Cash still to collect</small><b>${money(dueSum)}</b></div><div><small>Table requests</small><b>${(S.asks || []).length}</b></div><div><small>Cancel requests</small><b>${S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open').length}</b></div></div>
+    <div class="staff-head"><div><h1>Counter</h1><p>Confirm new orders. Guests pay after eating: take cash, or bring your QR to the table.</p></div></div>
+    <div class="strip"><div><small>Waiting to confirm</small><b>${pend.length}</b></div><div><small>Still to collect</small><b>${money(dueSum)}</b></div><div><small>Table requests</small><b>${(S.asks || []).length}</b></div><div><small>Cancel requests</small><b>${S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open').length}</b></div></div>
     ${(() => { const rq = S.orders.filter(o => o.cancelReq && o.cancelReq.status === 'open' && o.status !== 'CANCELLED'); return rq.length ? `<div class="col" style="margin-bottom:16px"><h2>Cancel requests<span>${rq.length}</span></h2>${rq.map(o => ocard(o, '')).join('')}</div>` : ''; })()}
     ${(() => { const rf = S.orders.filter(owesRefund); return rf.length ? `<div class="col" style="margin-bottom:16px"><h2>Refunds to give<span>${rf.length}</span></h2>${rf.map(o => ocard(o, `<span class="badge due" style="align-self:center">${o.status === 'REJECTED' ? 'Rejected' : 'Cancelled'} after paying</span><button class="btn" type="button" data-act="refund:${o.id}">Refund ${money(tookOf(o))}</button>`)).join('')}</div>` : ''; })()}
-    ${(S.asks || []).length ? `<div class="asklist">${S.asks.map(a => `<div class="askrow"><span class="pulse-dot"></span><b>Table ${a.table.slice(1)}</b><span>${esc(a.what)} · ${ago(a.at)}</span><button class="btn" type="button" data-done="${a.id}">Done</button></div>`).join('')}</div>` : ''}
+    ${(S.asks || []).length ? `<div class="asklist">${S.asks.slice().sort((a, b) => (b.what === BILL) - (a.what === BILL) || a.at - b.at).map(a => { const bill = a.what === BILL, d = bill ? tableOrders(a.table).reduce((n, o) => n + (o.status === 'PENDING' ? 0 : dueOf(o)), 0) : 0; return `<div class="askrow${bill ? ' wants' : ''}"><span class="pulse-dot"></span><b>Table ${a.table.slice(1)}</b><span>${bill ? 'Needs the bill' + (d ? ' · ' + money(d) : '') : esc(a.what)} · ${ago(a.at)}</span><span class="toolbar">${d ? `<button class="btn sun" type="button" data-tb="${a.table}">Open bill</button>` : ''}<button class="btn${d ? ' ghost' : ''}" type="button" data-done="${a.id}">Done</button></span></div>`; }).join('')}</div>` : ''}
     <div class="board" style="grid-template-columns:repeat(2,minmax(280px,1fr))">
       <div class="col"><h2>New orders to confirm<span>${pend.length}</span></h2>${pend.length ? pend.map(o => ocard(o, `<button class="btn sun" type="button" data-act="approve:${o.id}">Send to kitchen</button><button class="btn ghost" type="button" data-act="edit:${o.id}">Edit</button><button class="btn ghost" type="button" data-act="reject:${o.id}">Reject</button>`, 'new')).join('') : '<p class="muted">No new orders</p>'}</div>
-      <div class="col"><h2>Cash to collect<span>${due.length}</span></h2>${back.map(o => ocard(o, `<span class="badge due" style="align-self:center">Give back ${money(backOf(o))}</span><button class="btn" type="button" data-act="giveback:${o.id}">Given back</button>`)).join('')}${due.length ? due.map(o => ocard(o, `<span class="badge due" style="align-self:center">${money(dueOf(o))} due</span><button class="btn" type="button" data-act="paid:${o.id}">Cash received</button><button class="btn ghost" type="button" data-act="bill:${o.id}">Bill</button>${o.status !== 'SERVED' ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>` : ''}`)).join('') : '<p class="muted">Everyone has paid</p>'}</div>
+      <div class="col"><h2>Payments to collect<span>${due.length}</span></h2>${back.map(o => ocard(o, `<span class="badge due" style="align-self:center">Give back ${money(backOf(o))}</span><button class="btn" type="button" data-act="giveback:${o.id}">Given back</button>`)).join('')}${due.length ? due.map(o => ocard(o, `<span class="badge due" style="align-self:center">${money(dueOf(o))} due</span><button class="btn" type="button" data-act="paid:${o.id}">Paid cash</button><button class="btn" type="button" data-act="paidqr:${o.id}">Paid by QR</button><button class="btn ghost" type="button" data-act="bill:${o.id}">Bill</button>${o.status !== 'SERVED' ? `<button class="btn ghost" type="button" data-act="cancel:${o.id}">Cancel</button>` : ''}`)).join('') : '<p class="muted">Everyone has paid</p>'}</div>
     </div>
     <h2 class="tbh">Tables</h2><p class="credit">Tap a table to see everything it ordered and take one payment.</p>
     <div class="tbs">${TABLES.map(t => { const [k, l] = tableState(t.id), d = tableOrders(t.id).reduce((a, o) => a + dueOf(o), 0); return `<button type="button" class="tb ${k}" data-tb="${t.id}"><b>${t.n}</b><span>${l}</span><small>${d ? money(d) + ' due' : k === 'free' ? esc(t.area) : 'Paid'}</small></button>`; }).join('')}</div>${sampleNote()}</section>`;
@@ -1162,7 +1181,7 @@ function vOwner() {
       <div class="kpi"><small>Average order</small><b data-count="${Math.round(ok.length ? sales / ok.length : 0)}" data-money="1">${money(ok.length ? sales / ok.length : 0)}</b></div>
       <div class="kpi"><small>Collected so far</small><b data-count="${paid}" data-money="1">${money(paid)}</b></div>
     </div>
-    ${(() => { const cash = ok.filter(o => o.pay === 'cash').reduce((a, o) => a + tot(o), 0), onl = sales - cash, pc = sales ? Math.round(cash / sales * 100) : 0; return `<div class="split panel"><div class="split-top"><span><i class="sw1"></i>Cash ${money(cash)}</span><span><i class="sw2"></i>Online ${money(onl)}</span>${refunds ? `<span>Refunded ${money(refunds)}</span>` : ''}</div><div class="split-bar"><i style="--w:${pc}%"></i></div></div>`; })()}
+    ${(() => { const cash = ok.filter(o => o.paid && o.pay === 'cash').reduce((a, o) => a + tot(o) - dueOf(o), 0), onl = paid - cash, pc = paid ? Math.round(cash / paid * 100) : 0; return `<div class="split panel"><div class="split-top"><span><i class="sw1"></i>Cash ${money(cash)}</span><span><i class="sw2"></i>QR ${money(onl)}</span>${sales > paid ? `<span>Not paid yet ${money(sales - paid)}</span>` : ''}${refunds ? `<span>Refunded ${money(refunds)}</span>` : ''}</div><div class="split-bar"><i style="--w:${pc}%"></i></div></div>`; })()}
     <div class="panels">
       <div class="panel"><h2>Orders by hour</h2>${hourChart(ok, tot)}</div>
       ${speedPanel}
@@ -1220,10 +1239,10 @@ after.owner = () => {
   $$('[data-ot]').forEach(b => b.addEventListener('click', () => { otab = b.dataset.ot; render(); }));
   $('#copySum')?.addEventListener('click', async () => {
     const day = S.orders.filter(o => isToday(o) || ACTIVE.includes(o.status)), ok = day.filter(o => !CLOSED.includes(o.status) && !o.refunded), t = orderTotal, rf = day.filter(o => o.refunded);
-    const sales = ok.reduce((a, o) => a + t(o), 0), cash = ok.filter(o => o.pay === 'cash').reduce((a, o) => a + t(o), 0);
+    const sales = ok.reduce((a, o) => a + t(o), 0), got = ok.reduce((a, o) => a + t(o) - dueOf(o), 0), cash = ok.filter(o => o.paid && o.pay === 'cash').reduce((a, o) => a + t(o) - dueOf(o), 0);
     const cnt = {}; ok.forEach(o => o.items.forEach(l => cnt[l.name] = (cnt[l.name] || 0) + l.qty));
     const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, c]) => `- ${n}: ${c}`).join('\n');
-    const txt = `Mitahara · today\nOrders: ${ok.length}\nSales: ${money(sales)} (cash ${money(cash)}, online ${money(sales - cash)})\nCancelled or rejected: ${day.filter(o => CLOSED.includes(o.status)).length}\nRefunded: ${rf.length} (${money(rf.reduce((a, o) => a + (o.refundAmt ?? tookOf(o)), 0))})\nMost ordered:\n${top}`;
+    const txt = `Mitahara · today\nOrders: ${ok.length}\nSales: ${money(sales)} (cash ${money(cash)}, QR ${money(got - cash)}, not paid yet ${money(sales - got)})\nCancelled or rejected: ${day.filter(o => CLOSED.includes(o.status)).length}\nRefunded: ${rf.length} (${money(rf.reduce((a, o) => a + (o.refundAmt ?? tookOf(o)), 0))})\nMost ordered:\n${top}`;
     try { await navigator.clipboard.writeText(txt); toast('Summary copied'); } catch { openSheet(`<h2 id="sheetTitle">Today's summary</h2><p class="sub">Copying isn't allowed here, so select and copy it yourself.</p><pre class="sumtxt">${esc(txt)}</pre>`); }
   });
   if ($('#oq')) { filterOrders(); $('#oq').addEventListener('input', e => { OQ = e.target.value.trim().toLowerCase(); filterOrders(); }); }
@@ -1399,6 +1418,7 @@ app.addEventListener('click', e => {
     const table = (o && o.table) || S.table; if (!table) return tableSheet();
     if (S.asks.some(x => x.table === table && x.what === a.dataset.ask)) { toast('The counter already has this request'); return; }
     S.asks.push({ id: Date.now(), table, what: a.dataset.ask, at: Date.now() });
+    if (a.dataset.ask === BILL) { commit(); toast('The counter knows table ' + table.slice(1) + ' needs the bill'); return; }
     a.classList.add('sent'); setTimeout(() => a.classList.remove('sent'), 1200);
     save(); bc?.postMessage('sync'); toast('The counter has your request');
     return;

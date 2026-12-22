@@ -12,7 +12,9 @@ A one-day demo of a QR table-ordering website for Mitahara : The Courtyard Kitch
 
 - Guest menu: `/` (a table's QR code opens `/#table-5` and so on)
 - Order tracking: `/#track`
-- Kitchen: `/#kitchen`, Counter: `/#counter`, Stock: `/#stock`, Owner: `/#owner`
+- Kitchen: `/kitchen/`, Counter: `/counter/`, Stock: `/stock/`, Owner: `/owner/` (these open `/#kitchen` and so on)
+
+Guests pay after eating. Once the food is served they tap Ask for the bill, the counter gets the message, and the counter records cash or a payment to the waiter's QR. The site itself takes no payment.
 
 The counter has a table overview: tap a table to see all its orders, take one payment and print the bill. Owner, Table QR codes has a Print all button for the table cards. Owner, Menu editor can add, edit, move and delete categories and dishes, and undo every menu change. A dish can have two sizes with your own names for them. The counter gives refunds for paid orders that were cancelled or rejected, and the guest sees the reason for a rejection. On the tracking page guests see how long orders are taking, can split the bill, and can rate the meal; the owner sees the ratings.
 
@@ -35,5 +37,5 @@ Static sites are free on Render and have no build step here.
 ## Before showing it as a real product
 
 - Swap the four photos in `site/img/` (customer photos from Google Maps) for the restaurant's own.
-- Real staff logins, shared orders across phones and online payment need a server and database, as Sip and Smile has.
+- Real staff logins, and shared orders across phones need a server and database, as Sip and Smile has.
 - The table QR codes (Owner, Table QR codes) use whatever address the page is open at, so print them from the live Render address, not from a preview.
