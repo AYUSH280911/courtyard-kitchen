@@ -871,7 +871,7 @@ function cartSheet() {
 function placeOrder(note) {
   const sent = S.cart.map(l => ({ id: l.id, name: l.name, qty: l.qty, variant: l.variant, choice: l.choice, price: l.price, note: l.note })), keys = S.cart.map(l => l.key), btn = $('#place');
   if (API) { btn.disabled = true; btn.textContent = 'Sending your order…'; }
-  const slow = API && setTimeout(() => { if (btn.isConnected) $('#stockErr').textContent = 'Still connecting to the restaurant. This can take a minute. Please keep this page open.'; }, 5000);
+  const slow = API && setTimeout(() => { if (btn.isConnected) { $('#stockErr').textContent = 'Still connecting to the restaurant. This can take a minute. Please keep this page open.'; $('#stockErr').scrollIntoView({ block: 'nearest' }); } }, 5000);
   act({ t: 'place', table: S.table, name: S.guest.name, phone: S.guest.phone, note, cid: S.cid, items: sent }, ({ id }) => {
     clearTimeout(slow); const go = () => { location.hash = 'track'; toast('Order ' + id + ' placed'); setTimeout(confetti, 250); };
     /* the cart may already be sliding away, because it is empty now */
