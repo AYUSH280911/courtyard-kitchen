@@ -67,7 +67,7 @@
       ${D.type === 'catering' ? `<div class="field"><label for="address">Where is it?</label><input id="address" name="address" autocomplete="street-address" maxlength="160" placeholder="Venue or area, and town" value="${esc(D.address)}">${err('address')}</div>`
       : group('Where would you like it?', radios('place', PLACES, D.place, 'Where'), 'place')}`;
   const calHTML = () => { ym = ym || (D.date || minDate()).slice(0, 7); return cal(ym, { sel: D.date, min: minDate(), max: maxDate(), full: read().full }); };
-  const dateSays = () => D.date ? `${long(D.date)}` : 'Crossed-out dates are full.';
+  const dateSays = () => D.date ? `${long(D.date)}` : LIVE ? 'Mitahara will tell you if your date is free.' : 'Crossed-out dates are full.';
   const inCourse = c => c.dishes.filter(x => D.dishes.includes(x)).length;
   const dishBtn = c => { const n = inCourse(c); return `<button type="button" class="dish ${c.id === course ? 'now' : ''} ${n ? 'has' : ''}" data-course="${c.id}" aria-pressed="${c.id === course}">${brass(c.id)}<span class="tag">${esc(c.name)}<small>${n ? n + ' chosen' : 'Open'}</small></span></button>`; };
   const courseHTML = () => { const c = MENU.find(x => x.id === course); return `<div class="menuchips"><h4>${esc(c.name)}</h4>${checks('dish', c.dishes, D.dishes)}</div>`; };
