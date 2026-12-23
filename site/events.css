@@ -129,7 +129,7 @@ a{color:inherit}
 .hint{color:var(--ink2);font-size:14px;font-weight:500}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips label{position:relative;display:inline-flex}
-.chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chips input{position:absolute;z-index:1;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .chips span{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:15px;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:700;font-size:15px;line-height:1.25;transition:background-color .25s,color .25s,box-shadow .25s,transform .3s var(--spring)}
 .chips input:hover+span{box-shadow:inset 0 0 0 1.5px var(--moss)}
 .chips input:checked+span{background:var(--btn);color:var(--btnInk);box-shadow:none}
